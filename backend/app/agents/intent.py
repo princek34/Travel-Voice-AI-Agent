@@ -1,0 +1,293 @@
+from __future__ import annotations
+
+from enum import Enum
+import re
+from typing import Any, Dict, List, Optional
+from pydantic import BaseModel, Field
+
+from backend.app.agents.providers.base import BaseLLMProvider, LLMMessage
+from backend.app.agents.prompts import INTENT_EXTRACTION_PROMPT
+from backend.app.core.logging import logger
+
+
+class TravelIntent(str, Enum):
+    """
+    Supported travel conversational intents.
+    """
+    GENERAL_TRAVEL_QUERY = "GENERAL_TRAVEL_QUERY"
+    DESTINATION_SEARCH = "DESTINATION_SEARCH"
+    TRIP_PLANNING = "TRIP_PLANNING"
+    FLIGHT_SEARCH = "FLIGHT_SEARCH"
+    HOTEL_SEARCH = "HOTEL_SEARCH"
+    WEATHER_QUERY = "WEATHER_QUERY"
+    CURRENCY_QUERY = "CURRENCY_QUERY"
+    MAPS_LOCATION_QUERY = "MAPS_LOCATION_QUERY"
+    ITINERARY_CREATE = "ITINERARY_CREATE"
+    ITINERARY_UPDATE = "ITINERARY_UPDATE"
+    ITINERARY_DELETE = "ITINERARY_DELETE"
+    TRIP_UPDATE = "TRIP_UPDATE"
+    FOLLOW_UP = "FOLLOW_UP"
+    CLARIFICATION = "CLARIFICATION"
+    UNKNOWN = "UNKNOWN"
+
+
+class ExtractedEntities(BaseModel):
+    """
+    Structured entities extracted from conversational user input.
+    """
+    destination: Optional[str] = Field(default=None, description="Target city/country")
+    origin: Optional[str] = Field(default=None, description="Departure origin/airport")
+    duration_days: Optional[int] = Field(default=None, description="Number of days")
+    start_date: Optional[str] = Field(default=None, description="Start date (YYYY-MM-DD or descriptive)")
+    end_date: Optional[str] = Field(default=None, description="End date (YYYY-MM-DD or descriptive)")
+    traveler_count: Optional[int] = Field(default=None, description="Number of travelers")
+    budget_amount: Optional[float] = Field(default=None, description="Numeric budget figure")
+    currency: Optional[str] = Field(default=None, description="Currency code, e.g. USD, EUR, INR, GBP, JPY")
+    travel_style: Optional[str] = Field(default=None, description="luxury | budget | relaxed | adventure | culture")
+    target_day: Optional[int] = Field(default=None, description="Target day number for itinerary modifications (1-indexed)")
+    modification_instruction: Optional[str] = Field(default=None, description="Specific modification description")
+    query_text: Optional[str] = Field(default=None, description="Specific query phrase")
+
+
+class IntentClassificationResult(BaseModel):
+    """
+    Structured outcome of intent classification and entity parsing.
+    """
+    intent: TravelIntent = Field(..., description="Classified intent")
+    confidence: float = Field(default=1.0, ge=0.0, le=1.0, description="Confidence score")
+    entities: ExtractedEntities = Field(default_factory=ExtractedEntities)
+    raw_query: str = Field(..., description="Original user prompt")
+
+
+class IntentClassifier:
+    """
+    Hybrid Rule-based + LLM Intent Classification and Entity Extraction Engine.
+    """
+
+    @staticmethod
+    def parse_fast_rules(text: str) -> Optional[IntentClassificationResult]:
+        """
+        Fast deterministic regex/rule parser for sub-millisecond intent extraction.
+        """
+        t = text.strip()
+        tl = t.lower()
+        entities = ExtractedEntities()
+
+        # 1. Number of days / duration extraction
+        day_match = re.search(r"\b(\d+)\s*(?:-| )*(?:day|days|night|nights)\b", tl)
+        if day_match:
+            entities.duration_days = int(day_match.group(1))
+
+        # 2. Number of travelers
+        if any(p in tl for p in ["for two people", "for 2 people", "for two", "for 2 of us", "couple"]):
+            entities.traveler_count = 2
+        elif any(p in tl for p in ["for three people", "for 3 people", "for 3 of us"]):
+            entities.traveler_count = 3
+        elif any(p in tl for p in ["solo", "for myself", "for one", "for 1 person"]):
+            entities.traveler_count = 1
+        else:
+            traveler_match = re.search(r"\b(\d+)\s*(?:travelers?|people|persons?|guests?)\b", tl)
+            if traveler_match:
+                entities.traveler_count = int(traveler_match.group(1))
+
+        # 3. Budget & Currency extraction
+        sym_match = re.search(r"([\$€£₹])\s*([\d,]+(?:\.\d+)?)", t)
+        if sym_match:
+            sym = sym_match.group(1)
+            entities.budget_amount = float(sym_match.group(2).replace(",", ""))
+            if sym == "$":
+                entities.currency = "USD"
+            elif sym == "€":
+                entities.currency = "EUR"
+            elif sym == "£":
+                entities.currency = "GBP"
+            elif sym == "₹":
+                entities.currency = "INR"
+
+        if not entities.budget_amount:
+            unit_match = re.search(r"\b(?:under|budget of|max|budget)\s*(?:is|of)?\s*([\d,]+(?:\.\d+)?)\s*(rupees|rs|inr|usd|dollars|euros|eur|gbp|pounds|bucks)?\b", tl)
+            if unit_match:
+                entities.budget_amount = float(unit_match.group(1).replace(",", ""))
+                unit = (unit_match.group(2) or "").lower()
+                if unit in ["rupees", "rs", "inr"]:
+                    entities.currency = "INR"
+                elif unit in ["dollars", "usd", "bucks"]:
+                    entities.currency = "USD"
+                elif unit in ["euros", "eur"]:
+                    entities.currency = "EUR"
+                elif unit in ["pounds", "gbp"]:
+                    entities.currency = "GBP"
+
+        if not entities.currency:
+            if "₹" in t or "rupees" in tl or "inr" in tl:
+                entities.currency = "INR"
+            elif "$" in t or "usd" in tl or "dollars" in tl:
+                entities.currency = "USD"
+            elif "€" in t or "eur" in tl or "euros" in tl:
+                entities.currency = "EUR"
+            elif "£" in t or "gbp" in tl or "pounds" in tl:
+                entities.currency = "GBP"
+            elif "¥" in t or "jpy" in tl or "yen" in tl:
+                entities.currency = "JPY"
+
+        # 4. Itinerary Modification Intent
+        day_mod_match = re.search(r"\b(?:make|change|update|swap|remove|add to)\s+day\s+(\d+)\b", tl)
+        if day_mod_match or any(w in tl for w in ["less hectic", "more relaxed", "replace afternoon", "swap dinner"]):
+            if day_mod_match:
+                entities.target_day = int(day_mod_match.group(1))
+            entities.modification_instruction = t
+            return IntentClassificationResult(
+                intent=TravelIntent.ITINERARY_UPDATE,
+                confidence=0.95,
+                entities=entities,
+                raw_query=t
+            )
+
+        # 5. Weather Query Intent
+        if any(w in tl for w in ["weather", "temperature", "forecast", "rain", "sunny", "climate"]):
+            # Look for \bin\s+<location> or \bfor\s+<location>
+            dest_match = re.search(r"\b(?:in|for|at)\s+([a-zA-Z\s]+?)(?:\s+during|\s+next|\s+in|\s+for|\?|$|\.)", t, re.IGNORECASE)
+            if dest_match:
+                entities.destination = dest_match.group(1).strip()
+            return IntentClassificationResult(
+                intent=TravelIntent.WEATHER_QUERY,
+                confidence=0.95,
+                entities=entities,
+                raw_query=t
+            )
+
+        # 6. Flight Search Intent
+        if any(w in tl for w in ["flight", "flights", "fly", "airline", "airfare", "plane ticket"]):
+            origin_match = re.search(r"\bfrom\s+([a-zA-Z\s]+?)\s+to\s+([a-zA-Z\s]+?)(?:\s+next|\s+on|\s+for|\?|$|\.)", t, re.IGNORECASE)
+            if origin_match:
+                entities.origin = origin_match.group(1).strip()
+                entities.destination = origin_match.group(2).strip()
+            elif "to " in tl:
+                dest_match = re.search(r"\bto\s+([a-zA-Z\s]+?)(?:\s+next|\s+on|\s+for|\?|$|\.)", t, re.IGNORECASE)
+                if dest_match:
+                    entities.destination = dest_match.group(1).strip()
+            return IntentClassificationResult(
+                intent=TravelIntent.FLIGHT_SEARCH,
+                confidence=0.95,
+                entities=entities,
+                raw_query=t
+            )
+
+        # 7. Hotel Search Intent
+        if any(w in tl for w in ["hotel", "hotels", "stay", "accommodation", "resort", "hostel", "airbnb", "lodging"]):
+            dest_match = re.search(r"\b(?:in|at|for)\s+([a-zA-Z\s]+?)(?:\s+near|\s+for|\s+with|\?|$|\.)", t, re.IGNORECASE)
+            if dest_match:
+                entities.destination = dest_match.group(1).strip()
+            return IntentClassificationResult(
+                intent=TravelIntent.HOTEL_SEARCH,
+                confidence=0.95,
+                entities=entities,
+                raw_query=t
+            )
+
+        # 8. Currency Query Intent
+        if any(w in tl for w in ["currency", "exchange rate", "convert", "conversion", "usd to eur", "inr to usd"]):
+            return IntentClassificationResult(
+                intent=TravelIntent.CURRENCY_QUERY,
+                confidence=0.95,
+                entities=entities,
+                raw_query=t
+            )
+
+        # 9. Trip Planning / Itinerary Create Intent
+        if any(w in tl for w in ["plan", "itinerary", "trip to", "vacation to", "visit to", "travel to", "explore"]):
+            dest_match = re.search(r"\b(?:trip to|vacation to|travel to|visit to|to|in)\s+([a-zA-Z\s]+?)(?:\s+for|\s+under|\s+with|\s+in|\.|$|\?)", t, re.IGNORECASE)
+            if dest_match:
+                candidate = dest_match.group(1).strip()
+                if candidate.lower() not in ["me", "us", "a trip", "my trip", "the trip", "our vacation"]:
+                    entities.destination = candidate
+
+            intent = TravelIntent.TRIP_PLANNING if entities.duration_days or entities.budget_amount or "plan" in tl else TravelIntent.DESTINATION_SEARCH
+            return IntentClassificationResult(
+                intent=intent,
+                confidence=0.90,
+                entities=entities,
+                raw_query=t
+            )
+
+        # 10. Destination Search / Attractions query
+        if any(w in tl for w in ["tell me about", "what to do in", "places in", "attractions in", "best things to do", "attractions"]):
+            # Check for \bin\s+<location>
+            dest_in_match = re.search(r"\bin\s+([a-zA-Z\s]+?)(?:\s+for|\?|$|\.)", t, re.IGNORECASE)
+            if dest_in_match:
+                entities.destination = dest_in_match.group(1).strip()
+            else:
+                dest_match = re.search(r"\b(?:about|of)\s+([a-zA-Z\s]+?)(?:\s+for|\?|$|\.)", t, re.IGNORECASE)
+                if dest_match:
+                    entities.destination = dest_match.group(1).strip()
+
+            return IntentClassificationResult(
+                intent=TravelIntent.DESTINATION_SEARCH,
+                confidence=0.90,
+                entities=entities,
+                raw_query=t
+            )
+
+        # 11. Follow-up / Clarification
+        if any(w == tl or tl.startswith(w) for w in ["yes", "no", "sure", "sounds good", "what else", "also", "and", "next"]):
+            return IntentClassificationResult(
+                intent=TravelIntent.FOLLOW_UP,
+                confidence=0.75,
+                entities=entities,
+                raw_query=t
+            )
+
+        return None
+
+    @classmethod
+    async def classify(
+        cls,
+        message: str,
+        context: Optional[Dict[str, Any]] = None,
+        provider: Optional[BaseLLMProvider] = None,
+    ) -> IntentClassificationResult:
+        """
+        Classifies user intent using fast rules with optional LLM fallback.
+        """
+        fast_result = cls.parse_fast_rules(message)
+        if fast_result is not None:
+            if context:
+                if not fast_result.entities.destination and context.get("destination"):
+                    fast_result.entities.destination = context["destination"]
+                if not fast_result.entities.currency and context.get("currency"):
+                    fast_result.entities.currency = context["currency"]
+            return fast_result
+
+        if provider:
+            try:
+                system_prompt = INTENT_EXTRACTION_PROMPT
+                if context:
+                    system_prompt += f"\nActive Conversation Context: {context}"
+
+                messages = [
+                    LLMMessage(role="system", content=system_prompt),
+                    LLMMessage(role="user", content=message),
+                ]
+                extracted = await provider.generate_structured(messages, ExtractedEntities)
+                
+                intent = TravelIntent.GENERAL_TRAVEL_QUERY
+                if extracted.destination and extracted.duration_days:
+                    intent = TravelIntent.TRIP_PLANNING
+                elif extracted.target_day:
+                    intent = TravelIntent.ITINERARY_UPDATE
+
+                return IntentClassificationResult(
+                    intent=intent,
+                    confidence=0.85,
+                    entities=extracted,
+                    raw_query=message,
+                )
+            except Exception as e:
+                logger.warning(f"LLM intent classification fallback error: {e}")
+
+        return IntentClassificationResult(
+            intent=TravelIntent.UNKNOWN,
+            confidence=0.3,
+            entities=ExtractedEntities(),
+            raw_query=message,
+        )

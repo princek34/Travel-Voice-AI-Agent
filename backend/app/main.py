@@ -1,0 +1,77 @@
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from backend.app.core.config import settings
+from backend.app.core.database import init_db
+from backend.app.core.logging import logger
+from backend.app.api.v1.router import api_v1_router
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """
+    Application Lifespan Context Manager.
+    Handles startup table initialization and graceful teardown.
+    """
+    logger.info(f"Starting {settings.APP_NAME} in [{settings.APP_ENV}] mode...")
+    
+    # Initialize Database Schema
+    try:
+        await init_db()
+    except Exception as e:
+        logger.error(f"Startup DB init failed: {e}", exc_info=True)
+
+    yield
+
+    logger.info(f"Shutting down {settings.APP_NAME}...")
+
+
+# Create FastAPI App
+app = FastAPI(
+    title=settings.APP_NAME,
+    description="Production-grade Voice-First AI Travel Concierge Platform",
+    version="1.0.0",
+    docs_url="/docs" if settings.DEBUG else None,
+    redoc_url="/redoc" if settings.DEBUG else None,
+    lifespan=lifespan
+)
+
+# Configure CORS Middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Global Exception Handler
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    logger.error(f"Unhandled Exception on {request.method} {request.url.path}: {str(exc)}", exc_info=True)
+    return JSONResponse(
+        status_code=500,
+        content={
+            "error": "InternalServerError",
+            "message": "An unexpected server error occurred. Please try again.",
+            "path": request.url.path
+        }
+    )
+
+# Mount API Routers
+app.include_router(api_v1_router, prefix=settings.API_V1_STR)
+
+
+@app.get("/", tags=["Root"])
+async def root():
+    return {
+        "app": settings.APP_NAME,
+        "version": "1.0.0",
+        "status": "operational",
+        "docs": "/docs" if settings.DEBUG else "disabled in production",
+        "api_v1": settings.API_V1_STR
+    }
