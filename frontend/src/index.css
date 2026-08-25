@@ -1,0 +1,53 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-bg-primary text-text-primary antialiased font-sans selection:bg-accent-cyan/30 selection:text-text-primary;
+    background-color: #0B0F17;
+    color: #F8FAFC;
+    overflow-x: hidden;
+  }
+}
+
+/* Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0B0F17;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #26334D;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #384C70;
+}
+
+/* Glass & Surface Effects */
+.glass-panel {
+  background: rgba(22, 30, 46, 0.85);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(38, 51, 77, 0.7);
+}
+
+.glass-dropdown {
+  background: rgba(30, 41, 59, 0.95);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(38, 51, 77, 0.9);
+}
+
+/* Voice Wave Canvas Glow */
+.orb-glow {
+  box-shadow: 0 0 50px 10px rgba(6, 182, 212, 0.25);
+}
+
+.orb-glow-speaking {
+  box-shadow: 0 0 60px 15px rgba(13, 148, 136, 0.35);
+}

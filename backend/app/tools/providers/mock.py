@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
-from app.tools.providers.base import (
+from .base import (
     BaseTravelProvider,
     ProviderResponseError,
 )
@@ -82,31 +82,29 @@ class MockTravelProvider(BaseTravelProvider):
     @staticmethod
     def _currency(payload: dict[str, Any]) -> dict[str, Any]:
         amount = float(payload.get("amount", 1))
-        from_currency = payload.get("from_currency", "USD")
-        to_currency = payload.get("to_currency", "INR")
+        from_currency = payload.get("from_currency", "USD").upper()
+        to_currency = payload.get("to_currency", "INR").upper()
 
-        rates = {
-            ("USD", "INR"): 83.0,
-            ("EUR", "INR"): 90.0,
-            ("GBP", "INR"): 105.0,
-            ("JPY", "INR"): 0.56,
-            ("CAD", "INR"): 61.0,
-            ("AUD", "INR"): 54.0,
-            ("INR", "USD"): 1 / 83.0,
-            ("INR", "EUR"): 1 / 90.0,
-            ("INR", "GBP"): 1 / 105.0,
+        usd_base_rates = {
+            "USD": 1.0,
+            "EUR": 0.92,
+            "GBP": 0.79,
+            "JPY": 155.0,
+            "CAD": 1.36,
+            "AUD": 1.52,
+            "INR": 83.0,
+            "CHF": 0.90,
+            "SGD": 1.35,
         }
 
         if from_currency == to_currency:
             rate = 1.0
+        elif from_currency in usd_base_rates and to_currency in usd_base_rates:
+            rate = round(usd_base_rates[to_currency] / usd_base_rates[from_currency], 4)
         else:
-            rate = rates.get((from_currency, to_currency))
-
-            if rate is None:
-                raise ProviderResponseError(
-                    f"No mock exchange rate for "
-                    f"{from_currency}->{to_currency}."
-                )
+            raise ProviderResponseError(
+                f"No mock exchange rate for {from_currency}->{to_currency}."
+            )
 
         return {
             "provider": "mock",

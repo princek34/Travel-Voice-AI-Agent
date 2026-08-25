@@ -1,8 +1,15 @@
 from __future__ import annotations
 
-from typing import Any, Iterable
+from typing import Any, Dict, Iterable, List, Optional
 
-from app.tools.base import BaseTool, ToolError
+from backend.app.tools.base import BaseTool, ToolError
+from backend.app.tools.weather import WeatherTool
+from backend.app.tools.flight import FlightSearchTool
+from backend.app.tools.hotel import HotelSearchTool
+from backend.app.tools.destination import DestinationSearchTool
+from backend.app.tools.maps import MapsTool
+from backend.app.tools.currency import CurrencyTool
+from backend.app.tools.itinerary import ItineraryTool
 
 
 class ToolNotFoundError(ToolError):
@@ -21,7 +28,7 @@ class ToolRegistry:
     - Register tools
     - Prevent duplicate registrations
     - Look up tools by name
-    - Execute tools dynamically
+    - Execute tools dynamically with validation and timeout protection
     - Expose OpenAI-compatible tool schemas
     """
 
@@ -113,3 +120,18 @@ class ToolRegistry:
             f"ToolRegistry("
             f"tools={self.list_names()!r})"
         )
+
+
+def get_default_tool_registry() -> ToolRegistry:
+    """
+    Factory creating a ToolRegistry pre-populated with all 7 core travel tools.
+    """
+    registry = ToolRegistry()
+    registry.register(WeatherTool())
+    registry.register(FlightSearchTool())
+    registry.register(HotelSearchTool())
+    registry.register(DestinationSearchTool())
+    registry.register(MapsTool())
+    registry.register(CurrencyTool())
+    registry.register(ItineraryTool())
+    return registry

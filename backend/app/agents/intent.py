@@ -131,10 +131,17 @@ class IntentClassifier:
                 entities.currency = "JPY"
 
         # 4. Itinerary Modification Intent
-        day_mod_match = re.search(r"\b(?:make|change|update|swap|remove|add to)\s+day\s+(\d+)\b", tl)
-        if day_mod_match or any(w in tl for w in ["less hectic", "more relaxed", "replace afternoon", "swap dinner"]):
+        day_mod_match = re.search(r"\b(?:make|change|update|swap|remove|add|replace|move)\b.*?\bday\s*(\d+)\b", tl) or re.search(r"\bday\s*(\d+)\b.*?\b(?:make|change|update|swap|remove|add|replace|move)\b", tl)
+        has_mod_keyword = any(w in tl for w in ["less hectic", "more relaxed", "replace afternoon", "swap dinner", "swap lunch", "swap morning", "tea ceremony", "cooking class"]) or (
+            any(w in tl for w in ["swap", "replace", "change", "modify", "remove", "add"]) and any(s in tl for s in ["morning", "afternoon", "evening", "lunch", "dinner", "breakfast", "day "])
+        )
+        if day_mod_match or has_mod_keyword:
             if day_mod_match:
                 entities.target_day = int(day_mod_match.group(1))
+            else:
+                day_num_match = re.search(r"\bday\s*(\d+)\b", tl)
+                if day_num_match:
+                    entities.target_day = int(day_num_match.group(1))
             entities.modification_instruction = t
             return IntentClassificationResult(
                 intent=TravelIntent.ITINERARY_UPDATE,

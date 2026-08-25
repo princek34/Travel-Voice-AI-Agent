@@ -49,6 +49,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Configure Rate Limiting & Security Headers Middleware
+from backend.app.core.security import RateLimitMiddleware
+app.add_middleware(RateLimitMiddleware, requests_per_minute=settings.RATE_LIMIT_PER_MINUTE if hasattr(settings, "RATE_LIMIT_PER_MINUTE") else 60)
+
 # Global Exception Handler
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
@@ -62,8 +66,11 @@ async def global_exception_handler(request: Request, exc: Exception):
         }
     )
 
-# Mount API Routers
+from backend.app.api.ws.voice_ws import ws_router
+
+# Mount API & WebSocket Routers
 app.include_router(api_v1_router, prefix=settings.API_V1_STR)
+app.include_router(ws_router)
 
 
 @app.get("/", tags=["Root"])

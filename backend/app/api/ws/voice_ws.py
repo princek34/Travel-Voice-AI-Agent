@@ -1,0 +1,226 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import uuid
+from typing import Any, Dict, List, Optional
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend.app.agents.orchestrator import AgentOrchestrator
+from backend.app.core.database import async_session_factory
+from backend.app.core.logging import logger
+from backend.app.schemas.conversation import ChatTurnRequest, ChatTurnResponse
+from backend.app.services.conversation_service import ConversationService
+from backend.app.services.trip_service import TripService
+
+ws_router = APIRouter(tags=["Voice WebSocket Gateway"])
+orchestrator = AgentOrchestrator()
+
+
+class ConnectionManager:
+    """Manages active WebSocket client connections."""
+    def __init__(self):
+        self.active_connections: List[WebSocket] = []
+
+    async def connect(self, websocket: WebSocket):
+        await websocket.accept()
+        self.active_connections.append(websocket)
+        logger.info(f"WebSocket client connected. Total active: {len(self.active_connections)}")
+
+    def disconnect(self, websocket: WebSocket):
+        if websocket in self.active_connections:
+            self.active_connections.remove(websocket)
+        logger.info(f"WebSocket client disconnected. Remaining: {len(self.active_connections)}")
+
+    async def send_json(self, websocket: WebSocket, payload: Dict[str, Any]):
+        try:
+            await websocket.send_json(payload)
+        except Exception as e:
+            logger.debug(f"Failed to send WS message: {e}")
+
+
+manager = ConnectionManager()
+
+
+@ws_router.websocket("/ws/voice")
+async def websocket_voice_endpoint(websocket: WebSocket):
+    """
+    Real-time bi-directional voice and text stream gateway.
+    Handles voice state synchronization, live tool telemetry, and instant barge-in interrupts.
+    """
+    await manager.connect(websocket)
+    conversation_id = str(uuid.uuid4())
+    active_trip_id: Optional[str] = None
+
+    try:
+        # Initial greeting state
+        await manager.send_json(websocket, {
+            "type": "agent_state",
+            "state": "idle",
+            "conversation_id": conversation_id,
+        })
+
+        while True:
+            raw_text = await websocket.receive_text()
+            try:
+                msg = json.loads(raw_text)
+            except json.JSONDecodeError:
+                await manager.send_json(websocket, {
+                    "type": "error",
+                    "message": "Invalid JSON format payload.",
+                })
+                continue
+
+            msg_type = msg.get("type", "")
+
+            # 1. Heartbeat Ping/Pong
+            if msg_type == "ping":
+                await manager.send_json(websocket, {"type": "pong"})
+                continue
+
+            # 2. Voice State: User started speaking
+            if msg_type == "voice_start":
+                await manager.send_json(websocket, {
+                    "type": "agent_state",
+                    "state": "listening",
+                })
+                continue
+
+            # 3. Voice Interrupt: Barge-in signal from client
+            if msg_type == "voice_interrupt":
+                logger.info(f"User triggered barge-in interrupt on conversation={conversation_id}")
+                await manager.send_json(websocket, {
+                    "type": "agent_state",
+                    "state": "idle",
+                    "interrupted": True,
+                })
+                continue
+
+            # 4. Inbound User Speech Transcript or Text Message
+            if msg_type in ["voice_chunk", "text_message", "message"]:
+                user_text = msg.get("text", "").strip()
+                if not user_text:
+                    continue
+
+                if msg.get("conversation_id"):
+                    conversation_id = msg["conversation_id"]
+                if msg.get("trip_id"):
+                    active_trip_id = msg["trip_id"]
+
+                # Emit Thinking State
+                await manager.send_json(websocket, {
+                    "type": "agent_state",
+                    "state": "thinking",
+                    "user_text": user_text,
+                })
+
+                # Process Turn with Database Session
+                async with async_session_factory() as db:
+                    conv = await ConversationService.get_or_create(
+                        db=db,
+                        conversation_id=conversation_id,
+                        trip_id=active_trip_id,
+                    )
+                    history = await ConversationService.get_conversation_history(db, conversation_id, limit=15)
+
+                    trip_context: Dict[str, Any] = {}
+                    if active_trip_id:
+                        trip = await TripService.get_trip(db, active_trip_id)
+                        if trip:
+                            trip_context = {
+                                "trip_id": str(trip.id),
+                                "destination": trip.destination,
+                                "total_budget": float(trip.total_budget or 1500.0),
+                                "currency": trip.currency or "USD",
+                            }
+                            active_it = next((it for it in trip.itineraries if it.is_active), None)
+                            if active_it:
+                                trip_context["itinerary"] = TripService.map_db_itinerary_to_schema(active_it).model_dump()
+
+                    # Emit Tool Execution Badges
+                    await manager.send_json(websocket, {
+                        "type": "agent_state",
+                        "state": "executing_tools",
+                    })
+
+                    req = ChatTurnRequest(
+                        conversation_id=conversation_id,
+                        message=user_text,
+                        is_voice=(msg_type == "voice_chunk"),
+                        trip_id=active_trip_id,
+                    )
+
+                    # Execute Agent Turn
+                    turn_res: ChatTurnResponse = await orchestrator.process_turn(
+                        request=req,
+                        conversation_history=history,
+                        active_trip_context=trip_context,
+                    )
+
+                    # Broadcast executed tools
+                    for tc in turn_res.tool_calls:
+                        await manager.send_json(websocket, {
+                            "type": "tool_start",
+                            "tool": tc.name,
+                            "arguments": tc.arguments,
+                        })
+                    for tr in turn_res.tool_results:
+                        await manager.send_json(websocket, {
+                            "type": "tool_end",
+                            "tool": tr.tool_name,
+                            "success": tr.success,
+                        })
+
+                    # Handle Itinerary Creation/Update
+                    if turn_res.itinerary:
+                        if not active_trip_id:
+                            from backend.app.schemas.trip import TripCreate
+                            new_trip = await TripService.create_trip(
+                                db,
+                                TripCreate(
+                                    title=f"{turn_res.itinerary.destination} Trip",
+                                    destination=turn_res.itinerary.destination,
+                                    total_budget=turn_res.itinerary.total_estimated_cost,
+                                    currency=turn_res.itinerary.currency,
+                                ),
+                            )
+                            active_trip_id = str(new_trip.id)
+                            conv.active_trip_id = active_trip_id
+
+                        turn_res.itinerary.trip_id = active_trip_id
+                        turn_res.active_trip_id = active_trip_id
+                        await TripService.save_itinerary_version(db, active_trip_id, turn_res.itinerary)
+
+                        # Emit Structured Itinerary Update to UI
+                        await manager.send_json(websocket, {
+                            "type": "itinerary_update",
+                            "itinerary": turn_res.itinerary.model_dump(),
+                            "active_trip_id": active_trip_id,
+                        })
+
+                    # Record Turn
+                    await ConversationService.record_turn(
+                        db=db,
+                        conversation_id=conversation_id,
+                        user_text=user_text,
+                        turn_response=turn_res,
+                    )
+
+                # Emit Speaking State & Spoken Audio Response
+                await manager.send_json(websocket, {
+                    "type": "agent_state",
+                    "state": "speaking",
+                    "spoken_text": turn_res.spoken_text,
+                    "visual_content": turn_res.visual_content,
+                    "tool_calls": [tc.model_dump() for tc in turn_res.tool_calls],
+                    "tool_results": [tr.model_dump() for tr in turn_res.tool_results],
+                    "conversation_id": conversation_id,
+                    "active_trip_id": active_trip_id,
+                })
+
+    except WebSocketDisconnect:
+        manager.disconnect(websocket)
+    except Exception as exc:
+        logger.error(f"WebSocket error: {exc}", exc_info=True)
+        manager.disconnect(websocket)

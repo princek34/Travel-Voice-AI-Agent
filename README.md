@@ -1,173 +1,157 @@
-# Travel Voice AI Agent (Voyager AI) ✈️🎙️
+# Voyager AI - Voice-First Travel Concierge & Agent Platform ✈️🎙️
 
-> A production-grade, voice-first intelligent travel assistant that plans, searches, customizes, and modifies multi-day travel itineraries through conversational speech and autonomous tool calling.
+[![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
+[![React](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.7+-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS-3.4+-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com)
+[![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://docker.com)
 
----
-
-## 🌟 Key Features
-
-* 🎙️ **Ambient Voice Interaction:** Natural voice conversation with sub-second feedback, real-time STT/TTS, and instant barge-in interruptibility.
-* 🤖 **Autonomous AI Agent:** Multi-turn intent detection, conversational memory, and tool-calling orchestrator supporting OpenAI, Google Gemini, Groq, and local Ollama models.
-* 🛠️ **Modular Travel Tool Suite:**
-  * ✈️ `FlightSearchTool` (Live/Mock round-trip and one-way flights)
-  * 🏨 `HotelSearchTool` (Accommodation lookup with amenities and pricing)
-  * ☀️ `WeatherTool` (Multi-day seasonal and live forecasts)
-  * 🗺️ `MapsTool` (Geo-coordinates, distances, and transit estimates)
-  * 📍 `DestinationSearchTool` (Top attractions, neighborhood vibes, cultural tips)
-  * 💱 `CurrencyTool` (Real-time and baseline exchange rates)
-  * 📅 `ItineraryTool` (Structured day-by-day itinerary generator and delta modifier)
-* ⚡ **Conversational Itinerary Editing:** Modify any day, activity, or budget with natural spoken commands (e.g. *"Make day 2 more relaxed and add a vegan cafe for lunch"*).
-* 🖥️ **Dual-Pane Interface:** Real-time conversation stream on the left paired with interactive day timeline cards, flight widgets, and budget trackers on the right.
-* 🔒 **Enterprise-Ready Architecture:** Clean Architecture, Pydantic v2 schemas, zero frontend secret exposure, async FastAPI backend, and PostgreSQL + Redis persistence.
+**Voyager AI** is a production-grade, voice-first autonomous AI travel concierge platform. It turns spoken and written natural-language prompts into rich, actionable, and dynamically modifiable travel itineraries backed by verified live data, authentic destination imagery, sacred temple darshan routes, 24/7 free langar guides, and structured travel tools.
 
 ---
 
-## 🏗️ AI & System Architecture
+## 🌟 Key Features & Capabilities
 
-```
-User Voice / Text
-       │
-       ▼
-[Frontend: React + TS + Vite + Tailwind]
-       │ (WebSocket / SSE / REST)
-       ▼
-[Backend: FastAPI Async Application]
-       │
-   ┌───┴───────────────────────────────┐
-   ▼                                   ▼
-[AI Agent Orchestrator]        [Persistence & Cache]
-   │ (app/agents/orchestrator.py)      │ (PostgreSQL & Redis)
-   │
-   ├──► BaseLLMProvider (app/agents/providers/base.py)
-   │      ├── OpenAIProvider (OpenAI, Groq, Ollama)
-   │      ├── GeminiProvider (Google GenAI)
-   │      └── MockLLMProvider (Deterministic Local/CI Testing)
-   │
-   ├──► IntentClassifier & Entity Extractor (app/agents/intent.py)
-   │
-   └──► Tool Registry & Validator (Phase 3)
-          ├── FlightSearchTool
-          ├── HotelSearchTool
-          ├── WeatherTool
-          ├── DestinationSearchTool
-          ├── MapsTool
-          ├── CurrencyTool
-          └── ItineraryEngineTool
-```
+- **🎙️ Voice-First Ergonomics & Real-Time Interaction:**
+  - Sub-second speech recognition with barge-in interruptibility (`cancel()` speech synthesis immediately when speaking).
+  - Sound-reactive 3D glowing ambient Orb visualizer responding to microphone audio levels.
+  - Dual-output constraint: Spoken responses are strictly concise (<= 40 words, no markdown/hashes/bullets) while the visual display renders rich interactive cards.
+
+- **🛕 Sacred Temples, Roadmaps & Free Langar Guide:**
+  - Dedicated pilgrimage and sacred temple coverage for **Varanasi, Ayodhya, Amritsar, Tirupati, Puri, Haridwar, Rishikesh, Shirdi, Mathura, Kedarnath, Ujjain, Madurai, Rameswaram, Somnath, Dwarka**, and more.
+  - Authentic **24/7 Langar & Annakshetra** listings with schedules, locations, and satvik menus (e.g. Guru Ka Langar, Annapurna Annakshetra, Ram Rasoi, Tarigonda Annadanam).
+  - Clean Dharamshalas, Ashrams, and Pilgrim Trust Stays with transparent rates.
+
+- **📸 Authentic Real-World Destination Imagery:**
+  - 60+ curated high-resolution landmark photos representing actual real-world sights (Hawa Mahal in Jaipur, Rumi Darwaza in Lucknow, Golden Temple in Amritsar, Dal Lake in Kashmir, Taj Mahal in Agra, Eiffel Tower in Paris, etc.).
+  - Intelligent landscape & archetype fallback resolver for any custom city in the world.
+
+- **🤖 Autonomous Multi-Tool Agent Orchestration:**
+  - 7 Standardized Travel Tools:
+    1. `WeatherTool`: Multi-day weather forecasts & precipitation probability.
+    2. `FlightSearchTool`: Flight searches, airlines, stops, cabin classes, and pricing.
+    3. `HotelSearchTool`: Accommodations, star ratings, amenities, and neighborhood filters.
+    4. `DestinationSearchTool`: Cultural highlights, etiquette tips, and top districts.
+    5. `MapsTool`: Distance, walking/transit durations, and step-by-step navigation routing.
+    6. `CurrencyTool`: Real-time cross-currency conversions for USD, EUR, GBP, JPY, CAD, AUD, INR.
+    7. `ItineraryTool`: Multi-day schedule generation and surgical delta modifications.
+  - Hard 4.0s execution timeout per tool with graceful error normalization and mock/live provider fallbacks.
+
+- **✏️ Conversational Delta Modifications:**
+  - Modify specific days or time slots (e.g., *"Make Day 2 afternoon more relaxing and add a temple darshan"*) without corrupting other days.
+  - Automatically recalculates day and trip budgets and increments itinerary version numbers (`v1 -> v2`).
+
+- **🏛️ High-End Design System:**
+  - Dark-first Obsidian Void & Deep Slate luxury theme tailored to WCAG 2.1 AA standards.
+  - Interactive day tabs, time badges color-coded by time of day, and delta flash animations.
+  - Export to clean GitHub-Flavored Markdown or JSON.
 
 ---
 
-## 📁 Repository Structure
+## 📐 System Architecture
 
 ```
-travel-voice-ai/
-├── PRD.md                 # Product Requirements Document
-├── architecture.md        # Detailed System Architecture & Diagrams
-├── rules.md               # Strict Development & Engineering Rules
-├── phases.md              # 10-Phase Implementation Roadmap
-├── design.md              # UI/UX Specification & Design System
-├── README.md              # Project Overview & Quickstart Guide
-├── .env.example           # Environment Configuration Template
-├── .gitignore             # Git Ignore Rules
-├── pytest.ini             # Pytest configuration
-│
-├── frontend/              # (To be scaffolded in Phase 4)
-│   ├── src/
-│   │   ├── components/    # Voice visualizer, chat stream, itinerary timeline
-│   │   ├── hooks/         # Audio recording, speech synthesis, WebSocket hooks
-│   │   ├── services/      # API and WebSocket clients
-│   │   ├── store/         # Zustand state stores
-│   │   └── types/         # TypeScript interface definitions
-│   ├── package.json
-│   └── vite.config.ts
-│
-└── backend/
-    ├── app/
-    │   ├── api/           # REST endpoints (/api/v1/health, etc.)
-    │   ├── core/          # Config, database, security, logging
-    │   ├── models/        # SQLAlchemy 2.0 async database models
-    │   ├── schemas/       # Pydantic v2 validation models
-    │   ├── agents/        # Agent orchestrator, prompts, intent classifier, providers
-    │   │   └── providers/ # BaseLLMProvider, OpenAI, Gemini, Mock, Factory
-    │   ├── tools/         # (Phase 3 Standardized BaseTool implementations)
-    │   ├── repositories/  # Database access layer (Trips, Conversations, Users)
-    │   ├── services/      # Business logic and session services
-    │   └── main.py        # Application entrypoint & ASGI lifecycle
-    ├── tests/             # Pytest test suite (23/23 passing)
-    └── requirements.txt
+┌──────────────────────────────────────────────────────────┐
+│        Frontend Client (React 19 + TypeScript + Vite)    │
+│  - Web Audio & Speech Recognition (STT)                  │
+│  - Web Speech Synthesis with Barge-In (TTS)              │
+│  - Zustand Stores: voiceStore, chatStore, itineraryStore │
+│  - Responsive Dual-Pane Layout (40% Chat / 60% Itinerary)│
+└────────────────────────────┬─────────────────────────────┘
+                             │ Bi-directional WebSocket / REST
+                             ▼
+┌──────────────────────────────────────────────────────────┐
+│            FastAPI Async Backend Gateway                 │
+│  - Realtime WebSocket Voice Hub (/ws/voice)              │
+│  - Token-bucket Rate Limiter & Security Middleware       │
+│  - Master API v1 Router (/api/v1/...)                    │
+└──────────────┬────────────────────────────┬──────────────┘
+               │                            │
+               ▼                            ▼
+┌──────────────────────────────┐  ┌────────────────────────┐
+│      Agent Orchestrator      │  │     Data & Caching     │
+│  - Intent & Entity Parser    │  │  - PostgreSQL 16 DB    │
+│  - LLM Provider Abstraction  │  │  - Redis Session Cache │
+│  - 7 Specialized Travel Tools│  │  - SQLAlchemy 2.0 Async│
+└──────────────────────────────┘  └────────────────────────┘
 ```
 
 ---
 
-## 📋 Foundational Documentation
+## 🚀 Quick Start (Local Development)
 
-1. **[Product Requirements Document (PRD.md)](file:///C:/Users/prince%20kumar/projects/travel-voice-ai/PRD.md)** — Features, personas, KPIs, and tool requirements.
-2. **[System Architecture (architecture.md)](file:///C:/Users/prince%20kumar/projects/travel-voice-ai/architecture.md)** — Detailed diagrams, ERD, agent loop, and deployment blueprints.
-3. **[Engineering Rules (rules.md)](file:///C:/Users/prince%20kumar/projects/travel-voice-ai/rules.md)** — Code quality, type safety, voice UX rules, and anti-hallucination standards.
-4. **[Implementation Phases (phases.md)](file:///C:/Users/prince%20kumar/projects/travel-voice-ai/phases.md)** — 10-phase milestone plan with strict acceptance criteria.
-5. **[UI/UX Design Specification (design.md)](file:///C:/Users/prince%20kumar/projects/travel-voice-ai/design.md)** — Color tokens, typography, voice state visualizer, and layout system.
+### 1. Prerequisites
+- Python 3.11+
+- Node.js 18+ and npm
+- PostgreSQL & Redis (optional; SQLite & in-memory cache active by default)
+
+### 2. Backend Setup
+```bash
+# 1. Create and activate virtual environment
+python -m venv .venv
+source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+
+# 2. Install dependencies
+pip install -r requirements.txt
+
+# 3. Copy environment configuration
+cp .env.example .env
+
+# 4. Run the FastAPI development server
+uvicorn backend.app.main:app --reload --port 8000
+```
+API Documentation is available at: `http://localhost:8000/docs`
+
+### 3. Frontend Setup
+```bash
+# 1. Navigate to frontend
+cd frontend
+
+# 2. Install dependencies
+npm install
+
+# 3. Start Vite dev server
+npm run dev
+```
+Open `http://localhost:5173` in your browser.
 
 ---
 
-## ⚙️ AI Provider Configuration
+## 🐳 Docker Production Deployment
 
-Switch between LLM providers in your `.env` without changing any code:
+To run the entire containerized stack (FastAPI Backend + React Frontend + PostgreSQL + Redis) with a single command:
 
 ```bash
-# Option 1: OpenAI (Default)
-LLM_PROVIDER=openai
-OPENAI_API_KEY=sk-...
-OPENAI_MODEL=gpt-4o-mini
-
-# Option 2: Google Gemini
-LLM_PROVIDER=gemini
-GEMINI_API_KEY=AIzaSy...
-GEMINI_MODEL=gemini-1.5-flash
-
-# Option 3: Groq (Ultra-Low Latency)
-LLM_PROVIDER=groq
-GROQ_API_KEY=gsk_...
-GROQ_MODEL=llama-3.1-70b-versatile
-
-# Option 4: Local Ollama (Offline / Private)
-LLM_PROVIDER=ollama
-OLLAMA_BASE_URL=http://localhost:11434/v1
-OLLAMA_MODEL=llama3.1:latest
-
-# Option 5: Deterministic Mock (Testing / Zero-Cost)
-LLM_PROVIDER=mock
+docker-compose up --build
 ```
+- Web Application: `http://localhost`
+- Backend API: `http://localhost:8000`
 
 ---
 
-## 🧪 Running Tests
+## 🧪 Testing
 
-Run the complete backend test suite:
-
+Run the full backend test suite:
 ```bash
-# Activate virtual environment
-.\.venv\Scripts\activate
+pytest backend/tests
+```
 
-# Run pytest
-pytest -v
+Run the frontend production build verification:
+```bash
+cd frontend && npm run build
 ```
 
 ---
 
-## 🗺️ Project Roadmap
-- [x] **Phase 0:** Project Documentation & Architecture Baseline
-- [x] **Phase 1:** Backend Foundation, Core Config & Database Layer
-- [x] **Phase 2:** AI Agent Core & Provider Abstraction Layer
-- [ ] **Phase 3:** Travel Tools Implementation & Mock/Live Providers
-- [ ] **Phase 4:** Frontend Scaffolding, Design System & UI Shell
-- [ ] **Phase 5:** Voice Interaction Pipeline & Audio Streaming
-- [ ] **Phase 6:** End-to-End Conversational Travel Planning & Itinerary Engine
-- [ ] **Phase 7:** Persistence, User Profiles & Saved Trips
-- [ ] **Phase 8:** Comprehensive Testing & Evaluation
-- [ ] **Phase 9:** Security, Rate Limiting, Caching & Performance Hardening
-- [ ] **Phase 10:** Production Readiness, Containerization & Deployment
+## 📜 Documentation Index
+- [`PRD.md`](./PRD.md) — Product Requirements & Success Metrics
+- [`architecture.md`](./architecture.md) — System Architecture, ERD, and Sequence Diagrams
+- [`design.md`](./design.md) — UI/UX Design System, Color Tokens, and Screen Layouts
+- [`rules.md`](./rules.md) — Strict Engineering, Security, and Anti-Hallucination Guidelines
+- [`phases.md`](./phases.md) — Milestone Progress & Phase Deliverables
 
 ---
 
 ## 📄 License
-MIT License. Open source and ready for production extension.
+MIT License. Built with precision and care.
