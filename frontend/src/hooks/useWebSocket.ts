@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { wsClient } from "../services/ws";
 import { useVoiceStore } from "../store/voiceStore";
 import { useChatStore } from "../store/chatStore";
@@ -12,6 +12,11 @@ export function useWebSocket() {
   const { setItinerary } = useItineraryStore();
   const { setActiveTripId } = useTripStore();
   const { speak } = useSpeechSynthesis();
+
+  const speakRef = useRef(speak);
+  useEffect(() => {
+    speakRef.current = speak;
+  }, [speak]);
 
   useEffect(() => {
     wsClient.connect();
@@ -28,8 +33,11 @@ export function useWebSocket() {
           } else if (data.state === "speaking") {
             setVoiceState("SPEAKING");
             setIsThinking(false);
+            if (data.itinerary) {
+              setItinerary(data.itinerary);
+            }
             if (data.spoken_text) {
-              speak(data.spoken_text);
+              speakRef.current(data.spoken_text);
             }
             if (data.visual_content) {
               addMessage({
@@ -80,5 +88,5 @@ export function useWebSocket() {
     return () => {
       unsubscribe();
     };
-  }, [addActiveTool, addMessage, removeActiveTool, setConversationId, setItinerary, setIsThinking, setActiveTripId, setVoiceState, speak]);
+  }, [addActiveTool, addMessage, removeActiveTool, setConversationId, setItinerary, setIsThinking, setActiveTripId, setVoiceState]);
 }

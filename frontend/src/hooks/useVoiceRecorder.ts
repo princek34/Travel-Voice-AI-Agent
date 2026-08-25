@@ -15,81 +15,39 @@ export function useVoiceRecorder({ onTranscriptComplete, onSpeechStart }: UseVoi
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const animationFrameRef = useRef<number | null>(null);
 
-  // Initialize Web Speech Recognition
+  const onSpeechStartRef = useRef(onSpeechStart);
+  const onTranscriptCompleteRef = useRef(onTranscriptComplete);
+  const voiceStateRef = useRef(voiceState);
+
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    onSpeechStartRef.current = onSpeechStart;
+  }, [onSpeechStart]);
 
-    const SpeechRecognition =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+  useEffect(() => {
+    onTranscriptCompleteRef.current = onTranscriptComplete;
+  }, [onTranscriptComplete]);
 
-    if (!SpeechRecognition) {
-      console.warn("Web SpeechRecognition API not supported in this browser.");
-      return;
+  useEffect(() => {
+    voiceStateRef.current = voiceState;
+  }, [voiceState]);
+
+  const stopAudioMonitoring = useCallback(() => {
+    if (animationFrameRef.current) {
+      cancelAnimationFrame(animationFrameRef.current);
+      animationFrameRef.current = null;
     }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+    }
+    if (audioContextRef.current && audioContextRef.current.state !== "closed") {
+      audioContextRef.current.close().catch(() => {});
+      audioContextRef.current = null;
+    }
+    setAudioVolume(0.0);
+  }, [setAudioVolume]);
 
-    const recognition = new SpeechRecognition();
-    recognition.continuous = false;
-    recognition.interimResults = true;
-    recognition.lang = "en-US";
-
-    recognition.onstart = () => {
-      setVoiceState("LISTENING");
-      if (onSpeechStart) onSpeechStart();
-    };
-
-    recognition.onresult = (event: any) => {
-      let interim = "";
-      let final = "";
-
-      for (let i = event.resultIndex; i < event.results.length; ++i) {
-        if (event.results[i].isFinal) {
-          final += event.results[i][0].transcript;
-        } else {
-          interim += event.results[i][0].transcript;
-        }
-      }
-
-      if (interim) {
-        setInterimTranscript(interim);
-      }
-
-      if (final) {
-        setInterimTranscript("");
-        setVoiceState("PROCESSING");
-        onTranscriptComplete(final.trim());
-      }
-    };
-
-    recognition.onerror = (event: any) => {
-      if (event.error !== "no-speech") {
-        console.warn("Speech recognition error:", event.error);
-        setErrorMessage(`Microphone error: ${event.error}`);
-      } else {
-        setVoiceState("IDLE");
-      }
-    };
-
-    recognition.onend = () => {
-      stopAudioMonitoring();
-      if (voiceState === "LISTENING") {
-        setVoiceState("IDLE");
-      }
-    };
-
-    recognitionRef.current = recognition;
-
-    return () => {
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.abort();
-        } catch {}
-      }
-      stopAudioMonitoring();
-    };
-  }, [onSpeechStart, onTranscriptComplete, setErrorMessage, setInterimTranscript, setVoiceState, voiceState]);
-
-  // Start real-time microphone volume analysis for sound-reactive orb wave
-  const startAudioMonitoring = async () => {
+  const startAudioMonitoring = useCallback(async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       mediaStreamRef.current = stream;
@@ -126,23 +84,84 @@ export function useVoiceRecorder({ onTranscriptComplete, onSpeechStart }: UseVoi
     } catch (e) {
       console.warn("Could not start audio analyser stream:", e);
     }
-  };
+  }, [setAudioVolume]);
 
-  const stopAudioMonitoring = () => {
-    if (animationFrameRef.current) {
-      cancelAnimationFrame(animationFrameRef.current);
-      animationFrameRef.current = null;
+  // Initialize Web Speech Recognition once
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const SpeechRecognition =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      console.warn("Web SpeechRecognition API not supported in this browser.");
+      return;
     }
-    if (mediaStreamRef.current) {
-      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
-      mediaStreamRef.current = null;
-    }
-    if (audioContextRef.current && audioContextRef.current.state !== "closed") {
-      audioContextRef.current.close().catch(() => {});
-      audioContextRef.current = null;
-    }
-    setAudioVolume(0.0);
-  };
+
+    const recognition = new SpeechRecognition();
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    recognition.lang = "en-US";
+
+    recognition.onstart = () => {
+      setVoiceState("LISTENING");
+      if (onSpeechStartRef.current) onSpeechStartRef.current();
+    };
+
+    recognition.onresult = (event: any) => {
+      let interim = "";
+      let final = "";
+
+      for (let i = event.resultIndex; i < event.results.length; ++i) {
+        if (event.results[i].isFinal) {
+          final += event.results[i][0].transcript;
+        } else {
+          interim += event.results[i][0].transcript;
+        }
+      }
+
+      if (interim) {
+        setInterimTranscript(interim);
+      }
+
+      if (final) {
+        setInterimTranscript("");
+        setVoiceState("PROCESSING");
+        if (onTranscriptCompleteRef.current) {
+          onTranscriptCompleteRef.current(final.trim());
+        }
+      }
+    };
+
+    recognition.onerror = (event: any) => {
+      if (event.error !== "no-speech" && event.error !== "aborted") {
+        console.warn("Speech recognition error:", event.error);
+        setErrorMessage(`Microphone error: ${event.error}`);
+      } else {
+        if (voiceStateRef.current === "LISTENING") {
+          setVoiceState("IDLE");
+        }
+      }
+    };
+
+    recognition.onend = () => {
+      stopAudioMonitoring();
+      if (voiceStateRef.current === "LISTENING") {
+        setVoiceState("IDLE");
+      }
+    };
+
+    recognitionRef.current = recognition;
+
+    return () => {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.abort();
+        } catch {}
+      }
+      stopAudioMonitoring();
+    };
+  }, [setErrorMessage, setInterimTranscript, setVoiceState, stopAudioMonitoring]);
 
   const startListening = useCallback(async () => {
     if (recognitionRef.current) {
@@ -153,7 +172,7 @@ export function useVoiceRecorder({ onTranscriptComplete, onSpeechStart }: UseVoi
         console.warn("Recognition start failed or already active:", err);
       }
     }
-  }, []);
+  }, [startAudioMonitoring]);
 
   const stopListening = useCallback(() => {
     if (recognitionRef.current) {
@@ -162,7 +181,7 @@ export function useVoiceRecorder({ onTranscriptComplete, onSpeechStart }: UseVoi
       } catch {}
     }
     stopAudioMonitoring();
-  }, []);
+  }, [stopAudioMonitoring]);
 
   return {
     startListening,

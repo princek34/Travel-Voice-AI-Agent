@@ -57,6 +57,7 @@ lerna-debug.log*
 .pnpm-debug.log*
 frontend/dist/
 frontend/dist-ssr/
+*.tsbuildinfo
 *.local
 
 # Editor & OS

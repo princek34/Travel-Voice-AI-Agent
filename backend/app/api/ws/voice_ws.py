@@ -215,6 +215,7 @@ async def websocket_voice_endpoint(websocket: WebSocket):
                     "visual_content": turn_res.visual_content,
                     "tool_calls": [tc.model_dump() for tc in turn_res.tool_calls],
                     "tool_results": [tr.model_dump() for tr in turn_res.tool_results],
+                    "itinerary": turn_res.itinerary.model_dump() if turn_res.itinerary else None,
                     "conversation_id": conversation_id,
                     "active_trip_id": active_trip_id,
                 })

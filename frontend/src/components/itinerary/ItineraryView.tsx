@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { useItineraryStore } from "../../store/itineraryStore";
 import { useChatStore } from "../../store/chatStore";
 import { wsClient } from "../../services/ws";
@@ -6,9 +6,12 @@ import { DayTabs } from "./DayTabs";
 import { ActivityTimelineCard } from "./ActivityTimelineCard";
 import { CostSummaryWidget } from "./CostSummaryWidget";
 import { ExportModal } from "./ExportModal";
+import { DestinationPlannerCard } from "../travel/DestinationPlannerCard";
+import { DestinationHighlightsWidget } from "../travel/DestinationHighlightsWidget";
+import { VisualRoadmapView } from "../travel/VisualRoadmapView";
 import { Button } from "../common/Button";
 import { Badge } from "../common/Badge";
-import { Download, Sparkles, MapPin, Compass } from "lucide-react";
+import { Download, Sparkles, MapPin, Compass, Search, Map, Calendar, Hotel, Smile } from "lucide-react";
 
 export const ItineraryView: React.FC = () => {
   const {
@@ -21,6 +24,8 @@ export const ItineraryView: React.FC = () => {
   } = useItineraryStore();
 
   const { addMessage, conversationId } = useChatStore();
+  const [showPlannerModal, setShowPlannerModal] = useState(false);
+  const [viewMode, setViewMode] = useState<"roadmap" | "timeline" | "places">("roadmap");
 
   const handlePromptClick = (prompt: string) => {
     addMessage({
@@ -32,38 +37,35 @@ export const ItineraryView: React.FC = () => {
     wsClient.sendTextMessage(prompt, conversationId || undefined);
   };
 
+  // If no itinerary is loaded yet, show the interactive Destination & Trip Planner
   if (!itinerary || !itinerary.days || itinerary.days.length === 0) {
     return (
-      <div className="flex-1 h-full flex flex-col items-center justify-center p-8 text-center bg-bg-primary/50">
-        <div className="w-16 h-16 rounded-2xl bg-bg-surface border border-border-subtle flex items-center justify-center mb-4 text-accent-cyan shadow-sm">
-          <Compass className="w-8 h-8 animate-pulse" />
-        </div>
-        <h3 className="text-xl font-bold text-text-primary font-display mb-2">
-          No Active Itinerary Yet
-        </h3>
-        <p className="text-sm text-text-secondary max-w-md mb-6 leading-relaxed">
-          Speak with Voyager AI using your microphone or type a travel request to generate a structured, multi-day itinerary.
-        </p>
+      <div className="flex-1 h-full flex flex-col overflow-y-auto p-4 md:p-6 space-y-6">
+        {/* Interactive Destination & Trip Planner */}
+        <DestinationPlannerCard />
 
         {/* Quick Voice Prompt Suggestions */}
-        <div className="flex flex-col gap-2 w-full max-w-md">
-          <span className="text-xs font-mono text-text-muted uppercase tracking-wider mb-1">
-            Try saying:
+        <div className="max-w-2xl mx-auto w-full pt-2">
+          <span className="text-xs font-mono text-text-muted uppercase tracking-wider mb-2 block text-center">
+            Or try one-tap voice suggestions:
           </span>
-          {[
-            "Plan a 4-day trip to Tokyo focused on art and food for $2,000",
-            "3-day romantic getaway to Rome for 2 people",
-            "Weekend in Lisbon with hidden cafes and coastal walks",
-          ].map((prompt, idx) => (
-            <button
-              key={idx}
-              onClick={() => handlePromptClick(prompt)}
-              className="text-left text-xs text-text-secondary hover:text-text-primary bg-bg-surface hover:bg-bg-elevated border border-border-subtle hover:border-accent-cyan/50 rounded-xl px-4 py-2.5 transition-all duration-150 flex items-center justify-between group"
-            >
-              <span>"{prompt}"</span>
-              <Sparkles className="w-3.5 h-3.5 text-accent-cyan opacity-0 group-hover:opacity-100 transition-opacity" />
-            </button>
-          ))}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {[
+              "Plan a 4-day trip to Paris for romantic cafes and art for $2,000",
+              "3-day relaxing getaway to Goa beaches and seafood for ₹40,000",
+              "5-day trip to Rome for ancient sights and pasta for €1,800",
+              "Weekend in Dubai for skyline luxury and desert safari for $1,500",
+            ].map((prompt, idx) => (
+              <button
+                key={idx}
+                onClick={() => handlePromptClick(prompt)}
+                className="text-left text-xs text-text-secondary hover:text-text-primary bg-bg-surface hover:bg-bg-elevated border border-border-subtle hover:border-accent-cyan/50 rounded-xl p-3 transition-all duration-150 flex items-center justify-between group shadow-sm"
+              >
+                <span className="line-clamp-2">"{prompt}"</span>
+                <Sparkles className="w-3.5 h-3.5 text-accent-cyan opacity-0 group-hover:opacity-100 shrink-0 ml-2 transition-opacity" />
+              </button>
+            ))}
+          </div>
         </div>
       </div>
     );
@@ -85,74 +87,165 @@ export const ItineraryView: React.FC = () => {
             <Badge variant="gold">{itinerary.total_days} Days</Badge>
           </div>
           <p className="text-xs text-text-secondary">
-            Structured timeline & verified travel recommendations
+            Visual image roadmap, joyful experiences & estimated travel expenses
           </p>
         </div>
 
-        {/* Export Button */}
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={openExportModal}
-          icon={<Download className="w-4 h-4 text-accent-cyan" />}
-        >
-          Export / Share
-        </Button>
+        {/* Action Controls */}
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setShowPlannerModal(!showPlannerModal)}
+            icon={<Search className="w-3.5 h-3.5 text-accent-cyan" />}
+          >
+            {showPlannerModal ? "Hide Search" : "Change Destination"}
+          </Button>
+
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={openExportModal}
+            icon={<Download className="w-4 h-4 text-accent-cyan" />}
+          >
+            Export / Share
+          </Button>
+        </div>
       </div>
 
-      {/* Budget Progress Bar Breakdown */}
-      <CostSummaryWidget
-        totalBudget={itinerary.total_estimated_cost}
-        currency={itinerary.currency}
-        breakdown={itinerary.budget_breakdown}
-      />
+      {/* Optional Collapsible Destination Search & Trip Switcher */}
+      {showPlannerModal && (
+        <div className="animate-in fade-in slide-in-from-top-3 duration-200">
+          <DestinationPlannerCard onPlanCreated={() => setShowPlannerModal(false)} compact={true} />
+        </div>
+      )}
 
-      {/* Interactive Day Tabs */}
-      <DayTabs
-        days={itinerary.days}
-        activeDay={activeDay}
-        onSelectDay={setActiveDay}
-      />
+      {/* View Switcher Bar */}
+      <div className="flex items-center justify-between bg-bg-surface p-1.5 rounded-xl border border-border-subtle">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setViewMode("roadmap")}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+              viewMode === "roadmap"
+                ? "bg-accent-cyan text-bg-primary shadow-sm"
+                : "text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+            }`}
+          >
+            <Map className="w-3.5 h-3.5" />
+            <span>🗺️ Image Roadmap</span>
+          </button>
 
-      {/* Active Day Headline & Weather */}
-      <div className="flex items-center justify-between py-1">
-        <div className="space-y-0.5">
-          <h3 className="text-base font-semibold text-text-primary font-display">
-            Day {currentDayPlan.day_number}: {currentDayPlan.theme}
-          </h3>
-          {currentDayPlan.weather_summary && (
-            <p className="text-xs text-text-muted">{currentDayPlan.weather_summary}</p>
-          )}
+          <button
+            type="button"
+            onClick={() => setViewMode("timeline")}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+              viewMode === "timeline"
+                ? "bg-accent-cyan text-bg-primary shadow-sm"
+                : "text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+            }`}
+          >
+            <Calendar className="w-3.5 h-3.5" />
+            <span>📅 Day Timeline</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setViewMode("places")}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+              viewMode === "places"
+                ? "bg-accent-cyan text-bg-primary shadow-sm"
+                : "text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+            }`}
+          >
+            <Hotel className="w-3.5 h-3.5" />
+            <span>🏨 Sights & Hotels</span>
+          </button>
         </div>
 
-        <span className="font-mono text-xs font-semibold text-text-primary bg-bg-surface px-2.5 py-1 rounded-lg border border-border-subtle">
-          Est. Day Cost: {itinerary.currency} {currentDayPlan.day_estimated_cost?.toLocaleString() || 0}
+        <span className="hidden sm:flex items-center gap-1 text-[11px] font-mono text-text-muted pr-2">
+          <Sparkles className="w-3 h-3 text-accent-gold" />
+          <span>Synced with Chatbox</span>
         </span>
       </div>
 
-      {/* Activity Timeline Cards */}
-      <div className="space-y-3">
-        {currentDayPlan.activities && currentDayPlan.activities.length > 0 ? (
-          currentDayPlan.activities.map((activity, idx) => (
-            <ActivityTimelineCard
-              key={activity.id || idx}
-              activity={activity}
-              currency={itinerary.currency}
-            />
-          ))
-        ) : (
-          <div className="p-8 text-center bg-bg-surface border border-border-subtle rounded-xl text-xs text-text-muted">
-            No activities scheduled for this day yet.
+      {/* Mode 1: Image-Based Visual Roadmap */}
+      {viewMode === "roadmap" && (
+        <VisualRoadmapView itinerary={itinerary} />
+      )}
+
+      {/* Mode 2: Detailed Day Timeline */}
+      {viewMode === "timeline" && (
+        <div className="space-y-4">
+          <CostSummaryWidget
+            totalBudget={itinerary.total_estimated_cost}
+            currency={itinerary.currency}
+            breakdown={itinerary.budget_breakdown}
+          />
+
+          <DayTabs
+            days={itinerary.days}
+            activeDay={activeDay}
+            onSelectDay={setActiveDay}
+          />
+
+          <div className="flex items-center justify-between py-1">
+            <div className="space-y-0.5">
+              <h3 className="text-base font-semibold text-text-primary font-display">
+                Day {currentDayPlan.day_number}: {currentDayPlan.theme}
+              </h3>
+              {currentDayPlan.weather_summary && (
+                <p className="text-xs text-text-muted">{currentDayPlan.weather_summary}</p>
+              )}
+            </div>
+
+            <span className="font-mono text-xs font-semibold text-text-primary bg-bg-surface px-2.5 py-1 rounded-lg border border-border-subtle">
+              Est. Day Cost: {itinerary.currency} {currentDayPlan.day_estimated_cost?.toLocaleString() || 0}
+            </span>
           </div>
-        )}
-      </div>
+
+          <div className="space-y-3">
+            {currentDayPlan.activities && currentDayPlan.activities.length > 0 ? (
+              currentDayPlan.activities.map((activity, idx) => (
+                <ActivityTimelineCard
+                  key={activity.id || idx}
+                  activity={activity}
+                  currency={itinerary.currency}
+                />
+              ))
+            ) : (
+              <div className="p-8 text-center bg-bg-surface border border-border-subtle rounded-xl text-xs text-text-muted">
+                No activities scheduled for this day yet.
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Mode 3: Must-Visit Sights & Hotel Expenses */}
+      {viewMode === "places" && (
+        <div className="space-y-4">
+          <DestinationHighlightsWidget
+            destination={itinerary.destination}
+            currency={itinerary.currency}
+            totalDays={itinerary.total_days}
+            totalBudget={itinerary.total_estimated_cost}
+          />
+
+          <CostSummaryWidget
+            totalBudget={itinerary.total_estimated_cost}
+            currency={itinerary.currency}
+            breakdown={itinerary.budget_breakdown}
+          />
+        </div>
+      )}
 
       {/* Concierge Notes & Tips */}
       {itinerary.notes && (
         <div className="bg-bg-surface/60 border border-border-subtle rounded-xl p-4 text-xs text-text-secondary mt-4">
           <h4 className="font-semibold text-text-primary mb-1 flex items-center gap-1.5 font-display">
             <Sparkles className="w-3.5 h-3.5 text-accent-gold" />
-            Concierge Advice & Notes
+            Concierge Advice & Happiness Notes
           </h4>
           <p className="leading-relaxed">{itinerary.notes}</p>
         </div>
@@ -167,3 +260,4 @@ export const ItineraryView: React.FC = () => {
     </div>
   );
 };
+

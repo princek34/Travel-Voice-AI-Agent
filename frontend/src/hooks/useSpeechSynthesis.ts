@@ -1,95 +1,118 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useVoiceStore } from "../store/voiceStore";
+
+let cachedVoices: SpeechSynthesisVoice[] = [];
+
+if (typeof window !== "undefined" && "speechSynthesis" in window) {
+  const load = () => {
+    cachedVoices = window.speechSynthesis.getVoices();
+  };
+  load();
+  window.speechSynthesis.onvoiceschanged = load;
+}
 
 export function useSpeechSynthesis() {
   const { voiceState, setVoiceState, isMuted, speechRate } = useVoiceStore();
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
 
+  const isMutedRef = useRef(isMuted);
+  const speechRateRef = useRef(speechRate);
+  const voiceStateRef = useRef(voiceState);
+
   useEffect(() => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    isMutedRef.current = isMuted;
+  }, [isMuted]);
 
-    const loadVoices = () => {
-      const available = window.speechSynthesis.getVoices();
-      setVoices(available);
-    };
+  useEffect(() => {
+    speechRateRef.current = speechRate;
+  }, [speechRate]);
 
-    loadVoices();
-    window.speechSynthesis.onvoiceschanged = loadVoices;
-  }, []);
+  useEffect(() => {
+    voiceStateRef.current = voiceState;
+  }, [voiceState]);
 
   const cancel = useCallback(() => {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-      if (voiceState === "SPEAKING") {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
+      if (voiceStateRef.current === "SPEAKING") {
         setVoiceState("IDLE");
       }
     }
-  }, [voiceState, setVoiceState]);
+  }, [setVoiceState]);
 
   const speak = useCallback(
     (text: string, onEnd?: () => void) => {
-      if (isMuted || !text.trim()) {
-        setVoiceState("IDLE");
+      if (isMutedRef.current || !text.trim()) {
+        if (voiceStateRef.current === "SPEAKING") setVoiceState("IDLE");
         if (onEnd) onEnd();
         return;
       }
 
       if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-        setVoiceState("IDLE");
+        if (voiceStateRef.current === "SPEAKING") setVoiceState("IDLE");
         if (onEnd) onEnd();
         return;
       }
 
-      // Cancel any ongoing speech before starting a new utterance (anti-fluctuation barge-in)
-      window.speechSynthesis.cancel();
+      try {
+        // Cancel any ongoing speech before starting a new utterance (anti-fluctuation barge-in)
+        window.speechSynthesis.cancel();
 
-      // Clean spoken script: remove markdown asterisks, hashes, urls
-      const cleanSpoken = text.replace(/[*#`_~>|]/g, "").trim();
+        // Clean spoken script: remove markdown asterisks, hashes, urls
+        const cleanSpoken = text.replace(/[*#`_~>|]/g, "").trim();
 
-      const utterance = new SpeechSynthesisUtterance(cleanSpoken);
-      utterance.rate = speechRate || 1.0;
-      utterance.pitch = 1.0;
+        const utterance = new SpeechSynthesisUtterance(cleanSpoken);
+        utterance.rate = speechRateRef.current || 1.0;
+        utterance.pitch = 1.0;
 
-      // Select natural English voice if available (e.g. Google, Samantha, Daniel, Natural)
-      const preferred = voices.find(
-        (v) =>
-          v.lang.startsWith("en") &&
-          (v.name.includes("Natural") ||
-            v.name.includes("Google") ||
-            v.name.includes("Samantha") ||
-            v.name.includes("Daniel") ||
-            v.name.includes("Premium"))
-      ) || voices.find((v) => v.lang.startsWith("en")) || voices[0];
+        const currentVoices = cachedVoices.length > 0 ? cachedVoices : window.speechSynthesis.getVoices();
 
-      if (preferred) {
-        utterance.voice = preferred;
+        // Select natural English voice if available (e.g. Google, Samantha, Daniel, Natural)
+        const preferred = currentVoices.find(
+          (v) =>
+            v.lang.startsWith("en") &&
+            (v.name.includes("Natural") ||
+              v.name.includes("Google") ||
+              v.name.includes("Samantha") ||
+              v.name.includes("Daniel") ||
+              v.name.includes("Premium"))
+        ) || currentVoices.find((v) => v.lang.startsWith("en")) || currentVoices[0];
+
+        if (preferred) {
+          utterance.voice = preferred;
+        }
+
+        utterance.onstart = () => {
+          setVoiceState("SPEAKING");
+        };
+
+        utterance.onend = () => {
+          setVoiceState("IDLE");
+          if (onEnd) onEnd();
+        };
+
+        utterance.onerror = (e) => {
+          console.warn("Speech synthesis notice:", e);
+          setVoiceState("IDLE");
+          if (onEnd) onEnd();
+        };
+
+        utteranceRef.current = utterance;
+        window.speechSynthesis.speak(utterance);
+      } catch (err) {
+        console.warn("Speech synthesis failed:", err);
+        setVoiceState("IDLE");
+        if (onEnd) onEnd();
       }
-
-      utterance.onstart = () => {
-        setVoiceState("SPEAKING");
-      };
-
-      utterance.onend = () => {
-        setVoiceState("IDLE");
-        if (onEnd) onEnd();
-      };
-
-      utterance.onerror = (e) => {
-        console.warn("Speech synthesis notice:", e);
-        setVoiceState("IDLE");
-        if (onEnd) onEnd();
-      };
-
-      utteranceRef.current = utterance;
-      window.speechSynthesis.speak(utterance);
     },
-    [voices, isMuted, speechRate, setVoiceState]
+    [setVoiceState]
   );
 
   return {
     speak,
     cancel,
-    voices,
+    voices: cachedVoices,
   };
 }

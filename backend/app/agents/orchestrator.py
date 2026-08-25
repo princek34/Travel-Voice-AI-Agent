@@ -170,22 +170,6 @@ class AgentOrchestrator:
                 "amount": amount,
             }))
 
-        elif intent in [TravelIntent.TRIP_PLANNING, TravelIntent.ITINERARY_CREATE]:
-            target_dest = destination or "Tokyo"
-            # Parallel travel search bundle
-            planned_calls.append(("weather", {"city": target_dest, "days": duration}))
-            planned_calls.append(("destination_search", {"destination": target_dest, "interests": []}))
-            planned_calls.append(("hotel_search", {"city": target_dest, "nights": duration, "guests": entities.traveler_count or 2}))
-            if origin:
-                planned_calls.append(("flight_search", {"origin": origin, "destination": target_dest, "passengers": entities.traveler_count or 1}))
-            planned_calls.append(("itinerary_planner", {
-                "action": "create",
-                "destination": target_dest,
-                "total_days": duration,
-                "total_budget": budget,
-                "currency": currency,
-            }))
-
         elif intent in [TravelIntent.ITINERARY_UPDATE, TravelIntent.ITINERARY_DELETE, TravelIntent.TRIP_UPDATE]:
             target_day = entities.target_day or self._extract_target_day(user_text) or 1
             slot = self._extract_time_slot(user_text) or "Afternoon"
@@ -200,6 +184,21 @@ class AgentOrchestrator:
                 "activity_description": f"Customized activity based on request: '{user_text}'.",
                 "activity_cost": 30.0,
                 "existing_itinerary": existing_itin,
+            }))
+
+        # Always trigger itinerary creation if a destination is identified (or in trip planning)
+        if destination and not any(call[0] == "itinerary_planner" for call in planned_calls):
+            planned_calls.append(("weather", {"city": destination, "days": duration}))
+            planned_calls.append(("destination_search", {"destination": destination, "interests": []}))
+            planned_calls.append(("hotel_search", {"city": destination, "nights": duration, "guests": entities.traveler_count or 2}))
+            if origin:
+                planned_calls.append(("flight_search", {"origin": origin, "destination": destination, "passengers": entities.traveler_count or 1}))
+            planned_calls.append(("itinerary_planner", {
+                "action": "create",
+                "destination": destination,
+                "total_days": duration,
+                "total_budget": budget,
+                "currency": currency,
             }))
 
         # Execute planned tool calls
@@ -382,7 +381,7 @@ class AgentOrchestrator:
         """
         Constructs a structured fallback itinerary schema.
         """
-        dest = (intent_res.entities.destination or (trip_context.get("destination") if trip_context else "Tokyo")).title()
+        dest = (intent_res.entities.destination or (trip_context.get("destination") if trip_context else "Your Destination")).title()
         duration = intent_res.entities.duration_days or (trip_context.get("duration_days") if trip_context else 3)
         curr = intent_res.entities.currency or "USD"
         budget = intent_res.entities.budget_amount or 1500.0

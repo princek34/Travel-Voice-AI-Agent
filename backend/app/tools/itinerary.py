@@ -50,60 +50,233 @@ class ItineraryTool(BaseTool[ItineraryInput, dict]):
         return self._create_itinerary(input_data)
 
     def _create_itinerary(self, input_data: ItineraryInput) -> dict[str, Any]:
-        dest = (input_data.destination or "Tokyo").title()
+        dest = (input_data.destination or "Your Destination").title()
         days_count = input_data.total_days
         budget = input_data.total_budget
         curr = input_data.currency.upper()
-        
-        day_cost = round(budget / days_count, 2)
         interests = input_data.interests or ["Culture", "Dining", "Sightseeing"]
+
+        # City-specific curated highlights database including major Sacred Temple & Pilgrimage hubs
+        CITY_PLANS = {
+            "Varanasi": [
+                {
+                    "theme": "Kashi Vishwanath Darshan & Ganga Aarti",
+                    "morning": ("Shri Kashi Vishwanath Golden Temple Darshan", "Early morning sacred Jyotirlinga Abhishek and darshan through the grand Vishwanath Corridor.", 0.0, "attraction"),
+                    "afternoon": ("Shri Annapurna Temple Free Mahaprasad (Langar)", "Wholesome free traditional sattvic Annakshetra lunch served with devotion to all pilgrims.", 0.0, "dining"),
+                    "evening": ("Dashashwamedh Ghat Grand Maha Ganga Aarti", "Mesmerizing evening prayer ceremony with multi-tiered brass lamps on a wooden riverboat.", 10.0, "leisure"),
+                },
+                {
+                    "theme": "Sacred Ghats Boat Ride & Ancient Sarnath",
+                    "morning": ("Sunrise Subah-e-Banaras Boat Tour (Assi to Manikarnika)", "Peaceful morning rowing boat witness to centuries-old riverside rituals and temple bells.", 8.0, "leisure"),
+                    "afternoon": ("Kashi Thandai, Kachori Sabzi & Banarasi Paan", "Sample iconic Banarasi street culinary specialties in Godowlia heritage market.", 5.0, "dining"),
+                    "evening": ("Sarnath Dhamek Stupa & Buddha Deer Park", "Visit the sacred site where Lord Buddha delivered his first sermon followed by light & sound show.", 6.0, "attraction"),
+                },
+            ],
+            "Amritsar": [
+                {
+                    "theme": "Golden Temple Bliss & 24/7 Guru Ka Langar",
+                    "morning": ("Sri Harmandir Sahib (Golden Temple) & Amrit Sarovar", "Experience divine tranquility, sacred Gurbani kirtan, and holy dip in the sacred pool of nectar.", 0.0, "attraction"),
+                    "afternoon": ("Guru Ka Langar - World's Largest Free Community Kitchen", "Partake in the blessed, free hot meal (dal, roti, kheer) served with unconditional love to 100,000+ people daily.", 0.0, "dining"),
+                    "evening": ("Heritage Walk & Illuminated Golden Temple View", "Peaceful nighttime circumambulation of the sanctum sanctorum under moonlit golden reflections.", 0.0, "leisure"),
+                },
+                {
+                    "theme": "Historical Bravery & Patriotic Wagah Border",
+                    "morning": ("Jallianwala Bagh Memorial & Durgiana Temple", "Pay solemn homage at the historic memorial followed by darshan at the sacred Lakshmi Narayan temple.", 0.0, "attraction"),
+                    "afternoon": ("Amritsari Kulcha & Pure Desi Ghee Lassi", "Taste famous crisp Amritsari aloo-pyaaz kulchas baked in clay tandoors.", 4.0, "dining"),
+                    "evening": ("Wagah Border Beating Retreat Ceremony", "Electrifying patriotic flag-lowering parade with martial bands and energetic crowds.", 0.0, "attraction"),
+                },
+            ],
+            "Ayodhya": [
+                {
+                    "theme": "Ram Janmabhoomi Darshan & Sacred Sarayu Aarti",
+                    "morning": ("Grand Shri Ram Janmabhoomi Mandir Darshan", "Divine morning darshan of Ram Lalla in the magnificent newly consecrated Nagara-style stone temple.", 0.0, "attraction"),
+                    "afternoon": ("Shri Ram Rasoi & Amrit Mahaprasad (Free Feast)", "Partake in free, hygienic divine prasad meal served to visiting devotees by temple trust.", 0.0, "dining"),
+                    "evening": ("Sarayu River Ghat Sunset & Maha Aarti", "Spiritual evening prayer with floating earthen diyas along Ram Ki Paidi illuminated ghats.", 0.0, "leisure"),
+                },
+                {
+                    "theme": "Hanuman Garhi & Ancient Palace Shrines",
+                    "morning": ("Hanuman Garhi Temple Fortress", "Climb the 76 steps to seek blessings of Lord Hanuman, the guardian deity of Ayodhya.", 0.0, "attraction"),
+                    "afternoon": ("Kanak Bhawan (Golden Palace of Sita-Rama)", "Admire intricate Rajasthani-Bundelkhandi palace architecture and melodious afternoon bhajans.", 0.0, "attraction"),
+                    "evening": ("Guptar Ghat Riverside Meditation & Deepotsav Walk", "Serene sunset walk where Lord Rama completed his earthly journey.", 0.0, "leisure"),
+                },
+            ],
+            "Tirupati": [
+                {
+                    "theme": "Sri Venkateswara Swamy (Balaji) Darshan & Annadanam",
+                    "morning": ("Tirumala Balaji Temple VIP/Supadam Darshan", "Holy darshan of Lord Venkateswara at Seven Hills and collection of consecrated Tirupati Laddu Prasadam.", 5.0, "attraction"),
+                    "afternoon": ("Tarigonda Vengamamba Nitya Annadanam (Free Sacred Feast)", "Relish the world-renowned free hot sanctified meal with unlimited sambar rice, sweet pongal, and rasam.", 0.0, "dining"),
+                    "evening": ("Swami Pushkarini & Silathoranam Rock Gardens", "Sacred temple tank circumambulation followed by geological natural stone arch wonder.", 0.0, "leisure"),
+                },
+                {
+                    "theme": "Padmavathi Temple & Kapila Theertham Falls",
+                    "morning": ("Sri Padmavathi Ammavari Temple (Tiruchanur)", "Divine morning darshan of Goddess Lakshmi Padmavathi in pure silk alankaram.", 0.0, "attraction"),
+                    "afternoon": ("Traditional Andhra Brahmin Bhojanam", "Authentic satvik vegetarian thali on fresh green plantain leaves.", 4.0, "dining"),
+                    "evening": ("Kapila Theertham Sacred Shiva Waterfall Temple", "Scenic temple located right at the foot of mountain waterfalls dedicated to Lord Kapileswara.", 0.0, "attraction"),
+                },
+            ],
+            "Puri": [
+                {
+                    "theme": "Jagannath Temple Darshan & Ananda Bazar 56 Bhog",
+                    "morning": ("Shree Jagannath Temple & Patitapavana Darshan", "Seek blessings of Lord Jagannath, Balabhadra, and Subhadra in the 12th-century Kalinga marvel.", 0.0, "attraction"),
+                    "afternoon": ("Ananda Bazar 56 Bhog Mahaprasad Tasting", "Savor the world's largest open-air food market with clay pot cooked Mahaprasad (Kanika, Dalma, Kheeri).", 4.0, "dining"),
+                    "evening": ("Puri Golden Beach Walk & Sand Art", "Relax on the clean Blue Flag certified golden beach and view famous sand sculptures.", 0.0, "leisure"),
+                },
+            ],
+            "Haridwar": [
+                {
+                    "theme": "Har Ki Pauri Snan & Ganga Maha Aarti",
+                    "morning": ("Brahma Kund Holy Snan & Mansa Devi Temple", "Sacred morning dip in crystalline Ganga waters followed by hilltop ropeway darshan.", 3.0, "attraction"),
+                    "afternoon": ("Shantikunj Ashram Free Satvik Langar & Sadhana", "Spiritual ashram tour with free balanced satvik lunch and herbal tea.", 0.0, "dining"),
+                    "evening": ("World-Renowned Har Ki Pauri Evening Ganga Aarti", "Atmospheric chanting, conch shells, and thousands of glowing diyas floating down the sacred river.", 0.0, "leisure"),
+                },
+            ],
+            "Shirdi": [
+                {
+                    "theme": "Sai Baba Samadhi Mandir & Mega Prasadalaya",
+                    "morning": ("Shri Sai Baba Samadhi Temple Kakad Aarti & Darshan", "Soul-elevating morning prayer at the sacred marble samadhi of Sai Baba.", 0.0, "attraction"),
+                    "afternoon": ("Shri Sai Prasadalaya (World's Largest Solar Langar)", "Hygienic, heartwarming wholesome thali meal served to 80,000+ pilgrims daily.", 0.0, "dining"),
+                    "evening": ("Dwarkamai, Chavadi & Lendi Baug Walk", "Visit the sacred mosque where Baba lived, holy Dhuni perpetual fire, and serene gardens.", 0.0, "attraction"),
+                },
+            ],
+            "Mathura": [
+                {
+                    "theme": "Krishna Janmabhoomi & Banke Bihari Vrindavan",
+                    "morning": ("Shri Krishna Janmabhoomi & Dwarkadhish Temple", "Darshan at the sacred prison cell birthplace of Lord Krishna on the Yamuna banks.", 0.0, "attraction"),
+                    "afternoon": ("Mathura Peda & Brijwasi Lassi Tasting", "Sample authentic world-famous caramelized Mathura pedas and rich sweet curd.", 3.0, "dining"),
+                    "evening": ("Prem Mandir Light & Musical Fountain Show", "Exquisite Italian white marble temple depicting Krishna Leela illuminated in rainbow colors.", 0.0, "leisure"),
+                },
+            ],
+            "Kedarnath": [
+                {
+                    "theme": "Himalayan Jyotirlinga Darshan & Meditation",
+                    "morning": ("Shri Kedarnath Ji Temple Darshan at 3,584m", "Darshan at the highest Jyotirlinga surrounded by snow-clad Himalayan peaks.", 0.0, "attraction"),
+                    "afternoon": ("GMVN Pilgrim Annakshetra Hot Khichdi & Tea", "Warm wholesome lentils and rice served to pilgrims in high-altitude mountain base.", 2.0, "dining"),
+                    "evening": ("Bhairavnath Temple Sunset Trek & Night Aarti", "Panoramic viewpoint overlooking the Kedarnath valley bathed in alpine sunset glow.", 0.0, "leisure"),
+                },
+            ],
+            "Tokyo": [
+                {
+                    "theme": "Historic Shrines & Traditional Edo",
+                    "morning": ("Senso-ji Temple & Nakamise Street", "Walk through Tokyo's oldest Buddhist temple and explore historic craft stalls.", 10.0, "attraction"),
+                    "afternoon": ("Tsukiji Outer Market Tasting", "Sample fresh sushi, tamagoyaki, and Japanese street food delicacies.", 30.0, "dining"),
+                    "evening": ("Asakusa River Cruise to Odaiba", "Scenic water bus cruise followed by dinner overlooking Tokyo Bay.", 45.0, "dining"),
+                },
+                {
+                    "theme": "Neon Culture, Art & Harajuku",
+                    "morning": ("Meiji Jingu Shrine & Harajuku", "Peaceful forest shrine walk followed by vibrant Takeshita Street fashion.", 0.0, "attraction"),
+                    "afternoon": ("Shibuya Crossing & Hachiko Plaza", "Experience the famous scramble crossing and browse Shibuya Sky viewpoints.", 25.0, "leisure"),
+                    "evening": ("Omoide Yokocho Izakaya Dinner", "Atmospheric dinner with yakitori skewers and craft beer in Shinjuku.", 40.0, "dining"),
+                },
+                {
+                    "theme": "Digital Art & Modern Wonder",
+                    "morning": ("teamLab Borderless Digital Museum", "Immerse in breathtaking projection art and light installations.", 35.0, "attraction"),
+                    "afternoon": ("Ginza Luxury Avenue & Cafe", "Explore world-class department stores and traditional green tea shops.", 25.0, "shopping"),
+                    "evening": ("Roppongi Hills Sunset Skyline", "Panoramic views of Tokyo Tower from the 52nd-floor observation deck.", 30.0, "leisure"),
+                },
+            ],
+            "Paris": [
+                {
+                    "theme": "Classic Landmarks & Royal Heritage",
+                    "morning": ("The Louvre & Tuileries Garden", "Admire Mona Lisa and Venus de Milo followed by a stroll through palace gardens.", 22.0, "attraction"),
+                    "afternoon": ("Latin Quarter Bistro Lunch", "Enjoy traditional French onion soup and croque monsieur in a historic courtyard.", 30.0, "dining"),
+                    "evening": ("Eiffel Tower & Seine Sunset Cruise", "Watch the sparkling lights of the Eiffel Tower from an evening river boat.", 45.0, "leisure"),
+                },
+                {
+                    "theme": "Bohemian Art & Montmartre Hills",
+                    "morning": ("Sacré-Cœur Basilica & Place du Tertre", "Panoramic views over Paris and street artists in bohemian Montmartre.", 0.0, "attraction"),
+                    "afternoon": ("Artisan Bakery & Patisserie Tour", "Taste warm freshly baked baguettes, croissants, and delicate macarons.", 25.0, "dining"),
+                    "evening": ("Le Marais Evening Stroll & Wine Bar", "Charming cobblestone streets with boutique shopping and cheese tasting.", 40.0, "dining"),
+                },
+                {
+                    "theme": "Impressionist Masterpieces & Gardens",
+                    "morning": ("Musée d'Orsay", "Explore stunning Impressionist collections housed in a majestic Beaux-Arts station.", 18.0, "attraction"),
+                    "afternoon": ("Luxembourg Gardens & Bookstalls", "Peaceful afternoon beside the Medici Fountain reading and relaxing.", 0.0, "leisure"),
+                    "evening": ("Champs-Élysées & Arc de Triomphe", "Walk the grand avenue to the top of Arc de Triomphe for panoramic views.", 35.0, "attraction"),
+                },
+            ],
+            "Rome": [
+                {
+                    "theme": "Ancient Gladiators & Imperial Forums",
+                    "morning": ("Colosseum & Roman Forum Tour", "Step inside the iconic ancient amphitheater and walk the triumphal road.", 24.0, "attraction"),
+                    "afternoon": ("Monti Quarter Pizza Al Taglio", "Authentic crispy Roman pizza and artisan espresso near ancient ruins.", 20.0, "dining"),
+                    "evening": ("Trevi Fountain & Spanish Steps", "Toss a coin into the illuminated fountain and savor artisan pistachio gelato.", 15.0, "leisure"),
+                },
+                {
+                    "theme": "Vatican Treasures & Renaissance Art",
+                    "morning": ("Vatican Museums & Sistine Chapel", "Marvel at Michelangelo's ceiling frescoes and St. Peter's Basilica dome.", 30.0, "attraction"),
+                    "afternoon": ("Prati Neighborhood Pasta Lunch", "Handmade cacio e pepe and carbonara at a family-run trattoria.", 28.0, "dining"),
+                    "evening": ("Trastevere Evening Walk & Wine", "Cobblestone alleys with lively terraces, buskers, and local Chianti wine.", 35.0, "dining"),
+                },
+            ],
+            "Goa": [
+                {
+                    "theme": "Coastal Sun & Beachside Shacks",
+                    "morning": ("Baga & Calangute Beach Walk", "Morning ocean breeze, golden sands, and fresh tender coconut water.", 5.0, "leisure"),
+                    "afternoon": ("Beachfront Seafood Lunch", "Savor Goan fish curry, prawn balchao, and buttery poi bread.", 25.0, "dining"),
+                    "evening": ("Sunset at Fort Aguada", "Portuguese 17th-century lighthouse and fort overlooking the Arabian Sea.", 10.0, "attraction"),
+                },
+                {
+                    "theme": "Portuguese Heritage & Spice Plantations",
+                    "morning": ("Old Goa Cathedrals & Basilica", "Explore UNESCO World Heritage Basilica of Bom Jesus and Se Cathedral.", 0.0, "attraction"),
+                    "afternoon": ("Sahakari Spice Plantation Tour", "Guided herbal walk with traditional buffet lunch on banana leaves.", 20.0, "attraction"),
+                    "evening": ("Anjuna Flea Market & Live Music", "Eclectic beachfront shopping, hippie jewelry, and acoustic sunset tunes.", 25.0, "dining"),
+                },
+            ],
+        }
+
+        city_preset = CITY_PLANS.get(dest)
 
         days = []
         for d in range(1, days_count + 1):
-            if d == 1:
-                theme = f"Arrival & Historic Heart of {dest}"
-                m_title = f"{dest} Historic Landmark & Central Plaza"
-                m_desc = f"Orientation walk and exploration of {dest}'s iconic central heritage landmark."
-                m_cost = 15.0
-                a_title = f"Local Flavor Tasting Lunch & Market"
-                a_desc = f"Sample renowned local specialties at the vibrant central food market."
-                a_cost = 30.0
-                e_title = f"Sunset Vista & Welcome Dinner"
-                e_desc = f"Panoramic rooftop views of {dest} followed by an authentic dinner."
-                e_cost = 45.0
-            elif d == 2:
-                theme = f"Art, Modern Architecture & Vibrant Districts"
-                m_title = f"{dest} Contemporary Arts Museum"
-                m_desc = f"Explore curated modern art exhibitions and architectural highlights."
-                m_cost = 20.0
-                a_title = f"Artisan Coffee & Boutique Quarter Walk"
-                a_desc = f"Leisurely stroll through charming boutique lanes and specialty cafes."
-                a_cost = 25.0
-                e_title = f"Traditional Dining Experience"
-                e_desc = f"Multi-course culinary journey at a highly-rated local bistro."
-                e_cost = 50.0
-            elif d == 3:
-                theme = f"Scenic Day Excursion & Nature Retreat"
-                m_title = f"Scenic Nature Trail & Botanical Garden"
-                m_desc = f"Morning excursion into lush greenery and picturesque viewpoints."
-                m_cost = 10.0
-                a_title = f"Riverside Picnic & Historic Village"
-                a_desc = f"Relaxing lunch along the scenic riverbank followed by village crafts."
-                a_cost = 25.0
-                e_title = f"Night Market Discovery"
-                e_desc = f"Lively evening stroll through street stalls with souvenir shopping."
-                e_cost = 30.0
+            if city_preset and d <= len(city_preset):
+                plan = city_preset[d - 1]
+                theme = plan["theme"]
+                m_title, m_desc, m_cost, m_cat = plan["morning"]
+                a_title, a_desc, a_cost, a_cat = plan["afternoon"]
+                e_title, e_desc, e_cost, e_cat = plan["evening"]
             else:
-                theme = f"Hidden Gems & Local Culture - Day {d}"
-                m_title = f"Neighborhood Discovery Walk in {dest}"
-                m_desc = f"Off-the-beaten-path exploration of local craft studios and courtyards."
-                m_cost = 15.0
-                a_title = f"Regional Cuisine Masterclass / Tasting"
-                a_desc = f"Interactive food sampling and culinary exploration."
-                a_cost = 35.0
-                e_title = f"Farewell Evening Promenade"
-                e_desc = f"Reflective evening walk along illuminated plazas with dessert."
-                e_cost = 35.0
+                if d == 1:
+                    theme = f"Arrival & Historic Heart of {dest}"
+                    m_title = f"{dest} Historic Landmark & Central Plaza"
+                    m_desc = f"Orientation walk and exploration of {dest}'s iconic central heritage landmark."
+                    m_cost = 15.0
+                    m_cat = "attraction"
+                    a_title = f"Local Flavor Tasting Lunch & Market"
+                    a_desc = f"Sample renowned local specialties at the vibrant central food market."
+                    a_cost = 30.0
+                    a_cat = "dining"
+                    e_title = f"Sunset Vista & Welcome Dinner"
+                    e_desc = f"Panoramic rooftop views of {dest} followed by an authentic dinner."
+                    e_cost = 45.0
+                    e_cat = "dining"
+                elif d == 2:
+                    theme = f"Art, Architecture & Vibrant Quarters"
+                    m_title = f"{dest} Contemporary Arts Museum"
+                    m_desc = f"Explore curated modern art exhibitions and architectural highlights."
+                    m_cost = 20.0
+                    m_cat = "attraction"
+                    a_title = f"Artisan Coffee & Boutique District"
+                    a_desc = f"Leisurely stroll through charming boutique lanes and specialty cafes."
+                    a_cost = 25.0
+                    a_cat = "dining"
+                    e_title = f"Traditional Cultural Dinner"
+                    e_desc = f"Multi-course culinary journey at a highly-rated regional bistro."
+                    e_cost = 50.0
+                    e_cat = "dining"
+                else:
+                    theme = f"Scenic Excursion & Hidden Gems - Day {d}"
+                    m_title = f"Scenic Nature & Panorama Trail in {dest}"
+                    m_desc = f"Morning excursion into lush botanical gardens and scenic viewpoints."
+                    m_cost = 15.0
+                    m_cat = "leisure"
+                    a_title = f"Regional Cuisine Masterclass / Lunch"
+                    a_desc = f"Interactive food sampling and regional delicacies."
+                    a_cost = 35.0
+                    a_cat = "dining"
+                    e_title = f"Farewell Promenade & Night Lights"
+                    e_desc = f"Reflective evening walk along illuminated plazas with local desserts."
+                    e_cost = 35.0
+                    e_cat = "dining"
 
             activities = [
                 {
@@ -114,8 +287,8 @@ class ItineraryTool(BaseTool[ItineraryInput, dict]):
                     "description": m_desc,
                     "duration_minutes": 120,
                     "estimated_cost": m_cost,
-                    "category": "attraction",
-                    "location_name": f"Central {dest}",
+                    "category": m_cat,
+                    "location_name": f"{dest} Center",
                     "latitude": 35.6762,
                     "longitude": 139.6503,
                     "weather_suitable": "Indoor / Outdoor",
@@ -129,7 +302,7 @@ class ItineraryTool(BaseTool[ItineraryInput, dict]):
                     "description": a_desc,
                     "duration_minutes": 90,
                     "estimated_cost": a_cost,
-                    "category": "dining",
+                    "category": a_cat,
                     "location_name": f"{dest} District",
                     "latitude": 35.6895,
                     "longitude": 139.6917,
@@ -144,8 +317,8 @@ class ItineraryTool(BaseTool[ItineraryInput, dict]):
                     "description": e_desc,
                     "duration_minutes": 120,
                     "estimated_cost": e_cost,
-                    "category": "dining",
-                    "location_name": f"{dest} Riverside",
+                    "category": e_cat,
+                    "location_name": f"{dest} Promenade",
                     "latitude": 35.6580,
                     "longitude": 139.7514,
                     "weather_suitable": "Outdoor",

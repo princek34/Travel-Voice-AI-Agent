@@ -73,18 +73,51 @@ class IntentClassifier:
         tl = t.lower()
         entities = ExtractedEntities()
 
+        # Popular world and sacred pilgrimage travel destinations list for instant high-accuracy matching
+        KNOWN_DESTINATIONS = [
+            # Sacred Temple Towns & Pilgrimage Centers
+            "Varanasi", "Kashi", "Ayodhya", "Amritsar", "Tirupati", "Tirumala", "Puri",
+            "Haridwar", "Rishikesh", "Shirdi", "Mathura", "Vrindavan", "Kedarnath",
+            "Badrinath", "Ujjain", "Madurai", "Rameswaram", "Somnath", "Dwarka",
+            "Vaishno Devi", "Katra", "Bodh Gaya", "Pushkar", "Hampi", "Konark",
+            "Kamakhya", "Gangotri", "Yamunotri", "Mahabalipuram", "Thanjavur", "Tiruvannamalai",
+            # Popular Indian & World Destinations
+            "Tokyo", "Kyoto", "Osaka", "Paris", "Nice", "Rome", "Venice", "Florence",
+            "London", "Edinburgh", "New York", "NYC", "San Francisco", "Los Angeles",
+            "Dubai", "Abu Dhabi", "Goa", "Mumbai", "Delhi", "Jaipur", "Udaipur", "Kerala", "Manali",
+            "Bali", "Bangkok", "Phuket", "Singapore", "Lisbon", "Porto", "Barcelona",
+            "Madrid", "Amsterdam", "Berlin", "Munich", "Prague", "Vienna", "Zurich",
+            "Switzerland", "Iceland", "Reykjavik", "Sydney", "Melbourne", "Auckland",
+            "Cairo", "Istanbul", "Athens", "Seoul", "Hawaii", "Maldives", "Rio de Janeiro"
+        ]
+
+        # 0. Handle Greetings & General Concierge inquiries
+        if any(tl == g or tl.startswith(f"{g} ") or tl.startswith(f"{g},") for g in ["hi", "hello", "hey", "good morning", "good evening", "namaste", "hola", "help", "who are you", "what can you do"]):
+            return IntentClassificationResult(
+                intent=TravelIntent.GENERAL_TRAVEL_QUERY,
+                confidence=0.98,
+                entities=entities,
+                raw_query=t
+            )
+
         # 1. Number of days / duration extraction
         day_match = re.search(r"\b(\d+)\s*(?:-| )*(?:day|days|night|nights)\b", tl)
         if day_match:
             entities.duration_days = int(day_match.group(1))
+        elif "weekend" in tl:
+            entities.duration_days = 2
+        elif "week" in tl:
+            entities.duration_days = 7
 
         # 2. Number of travelers
-        if any(p in tl for p in ["for two people", "for 2 people", "for two", "for 2 of us", "couple"]):
+        if any(p in tl for p in ["for two people", "for 2 people", "for two", "for 2 of us", "couple", "romantic getaway", "with my partner"]):
             entities.traveler_count = 2
         elif any(p in tl for p in ["for three people", "for 3 people", "for 3 of us"]):
             entities.traveler_count = 3
         elif any(p in tl for p in ["solo", "for myself", "for one", "for 1 person"]):
             entities.traveler_count = 1
+        elif any(p in tl for p in ["family", "with family", "for 4 people", "for 4"]):
+            entities.traveler_count = 4
         else:
             traveler_match = re.search(r"\b(\d+)\s*(?:travelers?|people|persons?|guests?)\b", tl)
             if traveler_match:
@@ -130,7 +163,41 @@ class IntentClassifier:
             elif "¥" in t or "jpy" in tl or "yen" in tl:
                 entities.currency = "JPY"
 
-        # 4. Itinerary Modification Intent
+        # 4. Extract known destination by word boundary
+        for city in KNOWN_DESTINATIONS:
+            if re.search(rf"\b{re.escape(city.lower())}\b", tl):
+                entities.destination = city
+                break
+
+        # 5. Extract Origin
+        origin_match = re.search(r"\bfrom\s+([a-zA-Z\s]+?)\s+to\b", t, re.IGNORECASE)
+        if origin_match:
+            entities.origin = origin_match.group(1).strip()
+
+        # 6. Ultra-robust Fallback destination extraction for ANY city/location in the world
+        if not entities.destination:
+            # Pattern A: "to X", "in X", "for X", "visit X", "explore X", "about X"
+            dest_patterns = [
+                r"\b(?:trip to|vacation to|travel to|visit to|flight to|flights to|hotels in|hotel in|trip in|weather in|about|visit|explore|plan for|plan a trip to|plan)\s+([a-zA-Z\s]+?)(?:\s+focused|\s+for|\s+under|\s+with|\s+during|\s+and|\s+in|\.|$|\?)",
+                r"\b(?:in|to)\s+([a-zA-Z\s]+?)(?:\s+for|\s+under|\s+with|\.|$|\?)",
+            ]
+            for pat in dest_patterns:
+                dest_match = re.search(pat, t, re.IGNORECASE)
+                if dest_match:
+                    cand = dest_match.group(1).strip()
+                    # Filter out common stop words
+                    cand_clean = re.sub(r"\b(me|us|a trip|my trip|the trip|our vacation|a romantic|weekend|week|days?|nights?|trip|tour|holiday|please|can you|help)\b", "", cand, flags=re.IGNORECASE).strip()
+                    if cand_clean and len(cand_clean) >= 2 and cand_clean.lower() not in ["the", "a", "an", "this", "that"]:
+                        entities.destination = cand_clean.title()
+                        break
+
+            # Pattern B: If the message is short (1-4 words) and contains a proper noun/location name
+            if not entities.destination and len(t.split()) <= 4:
+                cand = re.sub(r"\b(\d+|days?|nights?|trip|plan|tour|visit|explore|for|in|to|the|a|an)\b", "", t, flags=re.IGNORECASE).strip()
+                if cand and len(cand) >= 2:
+                    entities.destination = cand.title()
+
+        # 7. Itinerary Modification Intent
         day_mod_match = re.search(r"\b(?:make|change|update|swap|remove|add|replace|move)\b.*?\bday\s*(\d+)\b", tl) or re.search(r"\bday\s*(\d+)\b.*?\b(?:make|change|update|swap|remove|add|replace|move)\b", tl)
         has_mod_keyword = any(w in tl for w in ["less hectic", "more relaxed", "replace afternoon", "swap dinner", "swap lunch", "swap morning", "tea ceremony", "cooking class"]) or (
             any(w in tl for w in ["swap", "replace", "change", "modify", "remove", "add"]) and any(s in tl for s in ["morning", "afternoon", "evening", "lunch", "dinner", "breakfast", "day "])
@@ -150,12 +217,8 @@ class IntentClassifier:
                 raw_query=t
             )
 
-        # 5. Weather Query Intent
+        # 8. Weather Query Intent
         if any(w in tl for w in ["weather", "temperature", "forecast", "rain", "sunny", "climate"]):
-            # Look for \bin\s+<location> or \bfor\s+<location>
-            dest_match = re.search(r"\b(?:in|for|at)\s+([a-zA-Z\s]+?)(?:\s+during|\s+next|\s+in|\s+for|\?|$|\.)", t, re.IGNORECASE)
-            if dest_match:
-                entities.destination = dest_match.group(1).strip()
             return IntentClassificationResult(
                 intent=TravelIntent.WEATHER_QUERY,
                 confidence=0.95,
@@ -163,16 +226,8 @@ class IntentClassifier:
                 raw_query=t
             )
 
-        # 6. Flight Search Intent
+        # 9. Flight Search Intent
         if any(w in tl for w in ["flight", "flights", "fly", "airline", "airfare", "plane ticket"]):
-            origin_match = re.search(r"\bfrom\s+([a-zA-Z\s]+?)\s+to\s+([a-zA-Z\s]+?)(?:\s+next|\s+on|\s+for|\?|$|\.)", t, re.IGNORECASE)
-            if origin_match:
-                entities.origin = origin_match.group(1).strip()
-                entities.destination = origin_match.group(2).strip()
-            elif "to " in tl:
-                dest_match = re.search(r"\bto\s+([a-zA-Z\s]+?)(?:\s+next|\s+on|\s+for|\?|$|\.)", t, re.IGNORECASE)
-                if dest_match:
-                    entities.destination = dest_match.group(1).strip()
             return IntentClassificationResult(
                 intent=TravelIntent.FLIGHT_SEARCH,
                 confidence=0.95,
@@ -180,11 +235,8 @@ class IntentClassifier:
                 raw_query=t
             )
 
-        # 7. Hotel Search Intent
+        # 10. Hotel Search Intent
         if any(w in tl for w in ["hotel", "hotels", "stay", "accommodation", "resort", "hostel", "airbnb", "lodging"]):
-            dest_match = re.search(r"\b(?:in|at|for)\s+([a-zA-Z\s]+?)(?:\s+near|\s+for|\s+with|\?|$|\.)", t, re.IGNORECASE)
-            if dest_match:
-                entities.destination = dest_match.group(1).strip()
             return IntentClassificationResult(
                 intent=TravelIntent.HOTEL_SEARCH,
                 confidence=0.95,
@@ -192,7 +244,7 @@ class IntentClassifier:
                 raw_query=t
             )
 
-        # 8. Currency Query Intent
+        # 11. Currency Query Intent
         if any(w in tl for w in ["currency", "exchange rate", "convert", "conversion", "usd to eur", "inr to usd"]):
             return IntentClassificationResult(
                 intent=TravelIntent.CURRENCY_QUERY,
@@ -201,33 +253,18 @@ class IntentClassifier:
                 raw_query=t
             )
 
-        # 9. Trip Planning / Itinerary Create Intent
-        if any(w in tl for w in ["plan", "itinerary", "trip to", "vacation to", "visit to", "travel to", "explore"]):
-            dest_match = re.search(r"\b(?:trip to|vacation to|travel to|visit to|to|in)\s+([a-zA-Z\s]+?)(?:\s+for|\s+under|\s+with|\s+in|\.|$|\?)", t, re.IGNORECASE)
-            if dest_match:
-                candidate = dest_match.group(1).strip()
-                if candidate.lower() not in ["me", "us", "a trip", "my trip", "the trip", "our vacation"]:
-                    entities.destination = candidate
-
-            intent = TravelIntent.TRIP_PLANNING if entities.duration_days or entities.budget_amount or "plan" in tl else TravelIntent.DESTINATION_SEARCH
+        # 12. Trip Planning / Itinerary Create Intent
+        if any(w in tl for w in ["plan", "itinerary", "trip to", "vacation to", "visit to", "travel to", "explore", "getaway"]):
+            intent = TravelIntent.TRIP_PLANNING if entities.duration_days or entities.budget_amount or "plan" in tl or entities.destination else TravelIntent.DESTINATION_SEARCH
             return IntentClassificationResult(
                 intent=intent,
-                confidence=0.90,
+                confidence=0.92,
                 entities=entities,
                 raw_query=t
             )
 
-        # 10. Destination Search / Attractions query
-        if any(w in tl for w in ["tell me about", "what to do in", "places in", "attractions in", "best things to do", "attractions"]):
-            # Check for \bin\s+<location>
-            dest_in_match = re.search(r"\bin\s+([a-zA-Z\s]+?)(?:\s+for|\?|$|\.)", t, re.IGNORECASE)
-            if dest_in_match:
-                entities.destination = dest_in_match.group(1).strip()
-            else:
-                dest_match = re.search(r"\b(?:about|of)\s+([a-zA-Z\s]+?)(?:\s+for|\?|$|\.)", t, re.IGNORECASE)
-                if dest_match:
-                    entities.destination = dest_match.group(1).strip()
-
+        # 13. Destination Search / Attractions query
+        if any(w in tl for w in ["tell me about", "what to do in", "places in", "attractions in", "best things to do", "attractions", "highlights", "recommend"]):
             return IntentClassificationResult(
                 intent=TravelIntent.DESTINATION_SEARCH,
                 confidence=0.90,
@@ -235,7 +272,7 @@ class IntentClassifier:
                 raw_query=t
             )
 
-        # 11. Follow-up / Clarification
+        # 14. Follow-up / Clarification
         if any(w == tl or tl.startswith(w) for w in ["yes", "no", "sure", "sounds good", "what else", "also", "and", "next"]):
             return IntentClassificationResult(
                 intent=TravelIntent.FOLLOW_UP,
@@ -243,6 +280,17 @@ class IntentClassifier:
                 entities=entities,
                 raw_query=t
             )
+
+        # If a destination was detected anywhere in text, default to TRIP_PLANNING
+        if entities.destination:
+            return IntentClassificationResult(
+                intent=TravelIntent.TRIP_PLANNING,
+                confidence=0.85,
+                entities=entities,
+                raw_query=t
+            )
+
+        return None
 
         return None
 

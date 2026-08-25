@@ -8,9 +8,10 @@ export class WebSocketVoiceClient {
   private shouldReconnect = true;
 
   constructor(url?: string) {
+    const envWsUrl = (import.meta as any).env?.VITE_WS_URL;
     const wsProtocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const defaultHost = window.location.hostname === "localhost" ? "localhost:8000" : window.location.host;
-    this.url = url || `${wsProtocol}//${defaultHost}/ws/voice`;
+    this.url = url || envWsUrl || `${wsProtocol}//${defaultHost}/ws/voice`;
   }
 
   connect() {

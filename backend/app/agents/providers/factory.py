@@ -15,6 +15,7 @@ def get_llm_provider(
 ) -> BaseLLMProvider:
     """
     Factory function instantiating the appropriate BaseLLMProvider based on configuration.
+    Falls back to intelligent MockLLMProvider if credentials are not configured.
     """
     cfg = custom_settings or settings
     provider = (provider_name or cfg.LLM_PROVIDER).lower().strip()
@@ -23,8 +24,12 @@ def get_llm_provider(
         return MockLLMProvider()
 
     elif provider == "openai":
+        key = cfg.OPENAI_API_KEY
+        if not key or key.startswith("your_") or key == "sk-dummy-key" or key == "mock-key":
+            logger.info("OPENAI_API_KEY is not configured. Utilizing intelligent MockLLMProvider.")
+            return MockLLMProvider()
         return OpenAIProvider(
-            api_key=cfg.OPENAI_API_KEY,
+            api_key=key,
             model=cfg.OPENAI_MODEL,
             base_url=cfg.OPENAI_BASE_URL,
             temperature=cfg.OPENAI_TEMPERATURE,
@@ -32,16 +37,24 @@ def get_llm_provider(
         )
 
     elif provider == "gemini":
+        key = cfg.GEMINI_API_KEY
+        if not key or key.startswith("your_"):
+            logger.info("GEMINI_API_KEY is not configured. Utilizing intelligent MockLLMProvider.")
+            return MockLLMProvider()
         return GeminiProvider(
-            api_key=cfg.GEMINI_API_KEY,
+            api_key=key,
             model=cfg.GEMINI_MODEL,
             temperature=cfg.OPENAI_TEMPERATURE,
             max_tokens=cfg.OPENAI_MAX_TOKENS,
         )
 
     elif provider == "groq":
+        key = cfg.GROQ_API_KEY or cfg.OPENAI_API_KEY
+        if not key or key.startswith("your_"):
+            logger.info("GROQ_API_KEY is not configured. Utilizing intelligent MockLLMProvider.")
+            return MockLLMProvider()
         return OpenAIProvider(
-            api_key=cfg.GROQ_API_KEY or cfg.OPENAI_API_KEY,
+            api_key=key,
             model=cfg.GROQ_MODEL,
             base_url="https://api.groq.com/openai/v1",
             temperature=cfg.OPENAI_TEMPERATURE,
