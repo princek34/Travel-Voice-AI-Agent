@@ -5,7 +5,7 @@ import json
 import re
 import time
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, AsyncIterator, Dict, List, Optional
 from pydantic import BaseModel
 
 from backend.app.agents.intent import (
@@ -17,6 +17,7 @@ from backend.app.agents.intent import (
 from backend.app.agents.prompts import VOYAGER_SYSTEM_PROMPT
 from backend.app.agents.providers.base import BaseLLMProvider, LLMMessage, LLMResponse
 from backend.app.agents.providers.factory import get_llm_provider
+from backend.app.agents.providers.mock import MockLLMProvider
 from backend.app.agents.rag import DestinationKnowledgeEngine
 from backend.app.core.config import settings
 from backend.app.core.logging import logger
@@ -48,6 +49,88 @@ class AgentOrchestrator:
         self.provider = provider or get_llm_provider()
         self.tool_registry = tool_registry or get_default_tool_registry()
 
+    def get_provider_info(self) -> Dict[str, Any]:
+        is_live = not isinstance(self.provider, MockLLMProvider)
+        return {
+            "provider_name": self.provider.__class__.__name__,
+            "model_name": getattr(self.provider, "model", "unknown"),
+            "is_live_llm": is_live,
+        }
+
+    def _attach_itinerary_metadata(
+        self,
+        generated_itinerary: ItinerarySchema,
+        tool_results: List[ToolResultSchema],
+    ) -> ItinerarySchema:
+        sources: List[Dict[str, Any]] = []
+        live_count = 0
+        for tr in tool_results:
+            if tr.success and isinstance(tr.data, dict):
+                src_name = tr.data.get("source_name")
+                if src_name:
+                    v_status = tr.data.get("verification_status") or ("live_verified" if tr.is_live_data else "reference_estimate")
+                    if v_status == "live_verified":
+                        live_count += 1
+                    sources.append({
+                        "tool": tr.tool_name,
+                        "source_name": src_name,
+                        "source_url": tr.data.get("source_url"),
+                        "verification_status": v_status,
+                        "is_live": bool(tr.is_live_data),
+                        "last_updated": tr.data.get("last_updated"),
+                    })
+        generated_itinerary.data_sources = sources
+        generated_itinerary.last_updated = utc_now_iso()
+        if sources and live_count == len(sources):
+            generated_itinerary.verification_status = "live_verified"
+        elif live_count > 0:
+            generated_itinerary.verification_status = "mixed"
+        else:
+            generated_itinerary.verification_status = "reference_estimate"
+        return generated_itinerary
+
+    def _build_turn_response(
+        self,
+        *,
+        conv_id: str,
+        msg_id: str,
+        request: ChatTurnRequest,
+        intent_res: IntentClassificationResult,
+        visual_content: str,
+        spoken_text: str,
+        tool_calls: List[ToolCallSchema],
+        tool_results: List[ToolResultSchema],
+        generated_itinerary: Optional[ItinerarySchema],
+        active_trip_context: Optional[Dict[str, Any]],
+        used_provider_info: Dict[str, Any],
+    ) -> ChatTurnResponse:
+        is_switching_destination = bool(
+            generated_itinerary
+            and intent_res.intent in [TravelIntent.TRIP_PLANNING, TravelIntent.ITINERARY_CREATE]
+            and active_trip_context
+            and active_trip_context.get("destination")
+            and generated_itinerary.destination.strip().lower() != str(active_trip_context["destination"]).strip().lower()
+        )
+        resolved_trip_id = (
+            None
+            if is_switching_destination
+            else (request.trip_id or (generated_itinerary.trip_id if generated_itinerary else None))
+        )
+        return ChatTurnResponse(
+            conversation_id=conv_id,
+            message_id=msg_id,
+            role="assistant",
+            visual_content=visual_content,
+            spoken_text=self._enforce_spoken_brevity(spoken_text),
+            tool_calls=tool_calls,
+            tool_results=tool_results,
+            itinerary=generated_itinerary,
+            active_trip_id=resolved_trip_id,
+            provider_name=used_provider_info["provider_name"],
+            model_name=used_provider_info["model_name"],
+            is_live_llm=used_provider_info["is_live_llm"],
+        )
+
     async def process_turn(
         self,
         request: ChatTurnRequest,
@@ -60,8 +143,9 @@ class AgentOrchestrator:
         conv_id = request.conversation_id or str(uuid.uuid4())
         msg_id = str(uuid.uuid4())
         user_text = request.message.strip()
+        used_info = self.get_provider_info()
 
-        logger.info(f"Processing turn for session={conv_id} is_voice={request.is_voice} text='{user_text[:60]}...'")
+        logger.info(f"Processing turn for session={conv_id} is_voice={request.is_voice} provider={used_info['provider_name']} text='{user_text[:60]}...'")
 
         # 1. Intent Classification & Entity Extraction
         intent_res: IntentClassificationResult = await IntentClassifier.classify(
@@ -91,11 +175,13 @@ class AgentOrchestrator:
         try:
             llm_response = await self.provider.generate_text(messages)
             visual_content = llm_response.content
-            spoken_text = llm_response.spoken_text or self._derive_spoken_summary(visual_content, intent_res, tool_data_map)
+            spoken_text = llm_response.spoken_text or self._derive_spoken_summary(
+                visual_content, intent_res, tool_data_map, prefer_visual=used_info["is_live_llm"]
+            )
         except Exception as e:
             logger.error(f"Provider generation failed: {e}", exc_info=True)
+            used_info = {"provider_name": "MockLLMProvider", "model_name": "mock-fallback", "is_live_llm": False}
             try:
-                from backend.app.agents.providers.mock import MockLLMProvider
                 mock_provider = MockLLMProvider()
                 mock_res = await mock_provider.generate_text(messages)
                 visual_content = mock_res.content
@@ -105,10 +191,7 @@ class AgentOrchestrator:
                 visual_content = self._build_fallback_visual_content(intent_res, tool_data_map)
                 spoken_text = self._derive_spoken_summary(visual_content, intent_res, tool_data_map)
 
-        # 5. Enforce Spoken Text Word Limit (Max 45 words)
-        spoken_text = self._enforce_spoken_brevity(spoken_text)
-
-        # 6. Extract or Synthesize Itinerary Schema + Enrich with Location-Matched Images & Provenance
+        # 5. Extract or Synthesize Itinerary Schema + Enrich with Location-Matched Images & Provenance
         generated_itinerary = self._resolve_itinerary_payload(
             intent_res=intent_res,
             tool_data_map=tool_data_map,
@@ -120,57 +203,124 @@ class AgentOrchestrator:
                 generated_itinerary = ItinerarySchema.model_validate(enriched_dict)
             except Exception as img_err:
                 logger.debug(f"Itinerary image enrichment skipped: {img_err}")
+            generated_itinerary = self._attach_itinerary_metadata(generated_itinerary, tool_results)
 
-            sources: List[Dict[str, Any]] = []
-            live_count = 0
-            for tr in tool_results:
-                if tr.success and isinstance(tr.data, dict):
-                    src_name = tr.data.get("source_name")
-                    if src_name:
-                        v_status = tr.data.get("verification_status") or ("live_verified" if tr.is_live_data else "reference_estimate")
-                        if v_status == "live_verified":
-                            live_count += 1
-                        sources.append({
-                            "tool": tr.tool_name,
-                            "source_name": src_name,
-                            "source_url": tr.data.get("source_url"),
-                            "verification_status": v_status,
-                            "is_live": bool(tr.is_live_data),
-                            "last_updated": tr.data.get("last_updated"),
-                        })
-            generated_itinerary.data_sources = sources
-            generated_itinerary.last_updated = utc_now_iso()
-            if sources and live_count == len(sources):
-                generated_itinerary.verification_status = "live_verified"
-            elif live_count > 0:
-                generated_itinerary.verification_status = "mixed"
-            else:
-                generated_itinerary.verification_status = "reference_estimate"
-
-        is_switching_destination = bool(
-            generated_itinerary
-            and intent_res.intent in [TravelIntent.TRIP_PLANNING, TravelIntent.ITINERARY_CREATE]
-            and active_trip_context
-            and active_trip_context.get("destination")
-            and generated_itinerary.destination.strip().lower() != str(active_trip_context["destination"]).strip().lower()
-        )
-        resolved_trip_id = (
-            None
-            if is_switching_destination
-            else (request.trip_id or (generated_itinerary.trip_id if generated_itinerary else None))
-        )
-
-        return ChatTurnResponse(
-            conversation_id=conv_id,
-            message_id=msg_id,
-            role="assistant",
+        return self._build_turn_response(
+            conv_id=conv_id,
+            msg_id=msg_id,
+            request=request,
+            intent_res=intent_res,
             visual_content=visual_content,
             spoken_text=spoken_text,
             tool_calls=tool_calls,
             tool_results=tool_results,
-            itinerary=generated_itinerary,
-            active_trip_id=resolved_trip_id,
+            generated_itinerary=generated_itinerary,
+            active_trip_context=active_trip_context,
+            used_provider_info=used_info,
         )
+
+    async def process_turn_stream(
+        self,
+        request: ChatTurnRequest,
+        conversation_history: Optional[List[Dict[str, Any]]] = None,
+        active_trip_context: Optional[Dict[str, Any]] = None,
+    ) -> AsyncIterator[Dict[str, Any]]:
+        """
+        Executes a conversational turn while streaming live text tokens as they arrive
+        from Gemini/OpenAI (or chunked demo fallback when offline).
+        """
+        conv_id = request.conversation_id or str(uuid.uuid4())
+        msg_id = str(uuid.uuid4())
+        user_text = request.message.strip()
+        used_info = self.get_provider_info()
+
+        intent_res: IntentClassificationResult = await IntentClassifier.classify(
+            message=user_text,
+            context=active_trip_context,
+            provider=self.provider,
+        )
+
+        tool_calls, tool_results, tool_data_map = await self._dispatch_tools(
+            user_text=user_text,
+            intent_res=intent_res,
+            trip_context=active_trip_context,
+        )
+
+        for tc in tool_calls:
+            yield {"type": "tool_start", "tool": tc.name, "arguments": tc.arguments}
+        for tr in tool_results:
+            yield {"type": "tool_end", "tool": tr.tool_name, "success": tr.success}
+
+        messages = self._build_prompt_messages(
+            user_text=user_text,
+            intent_res=intent_res,
+            history=conversation_history or [],
+            trip_context=active_trip_context,
+            tool_data_map=tool_data_map,
+        )
+
+        yield {
+            "type": "assistant_stream_start",
+            "message_id": msg_id,
+            "conversation_id": conv_id,
+            **used_info,
+        }
+
+        chunks: List[str] = []
+        spoken_override: Optional[str] = None
+        try:
+            async for delta in self.provider.stream_text(messages):
+                if delta:
+                    chunks.append(delta)
+                    yield {"type": "assistant_stream_delta", "message_id": msg_id, "delta": delta}
+            visual_content = "".join(chunks).strip()
+            if not visual_content:
+                raise RuntimeError("Empty streaming response from LLM provider.")
+        except Exception as e:
+            logger.error(f"Provider streaming failed: {e}", exc_info=True)
+            if not chunks:
+                used_info = {"provider_name": "MockLLMProvider", "model_name": "mock-fallback", "is_live_llm": False}
+                try:
+                    mock_res = await MockLLMProvider().generate_text(messages)
+                    visual_content = mock_res.content
+                    spoken_override = mock_res.spoken_text
+                except Exception:
+                    visual_content = self._build_fallback_visual_content(intent_res, tool_data_map)
+                yield {"type": "assistant_stream_delta", "message_id": msg_id, "delta": visual_content}
+            else:
+                visual_content = "".join(chunks).strip()
+
+        spoken_text = spoken_override or self._derive_spoken_summary(
+            visual_content, intent_res, tool_data_map, prefer_visual=used_info["is_live_llm"]
+        )
+
+        generated_itinerary = self._resolve_itinerary_payload(
+            intent_res=intent_res,
+            tool_data_map=tool_data_map,
+            active_trip_context=active_trip_context,
+        )
+        if generated_itinerary is not None:
+            try:
+                enriched_dict = await enrich_itinerary_images(generated_itinerary.model_dump())
+                generated_itinerary = ItinerarySchema.model_validate(enriched_dict)
+            except Exception as img_err:
+                logger.debug(f"Itinerary image enrichment skipped: {img_err}")
+            generated_itinerary = self._attach_itinerary_metadata(generated_itinerary, tool_results)
+
+        turn_response = self._build_turn_response(
+            conv_id=conv_id,
+            msg_id=msg_id,
+            request=request,
+            intent_res=intent_res,
+            visual_content=visual_content,
+            spoken_text=spoken_text,
+            tool_calls=tool_calls,
+            tool_results=tool_results,
+            generated_itinerary=generated_itinerary,
+            active_trip_context=active_trip_context,
+            used_provider_info=used_info,
+        )
+        yield {"type": "final", "response": turn_response}
 
     async def _dispatch_tools(
         self,
@@ -432,10 +582,21 @@ class AgentOrchestrator:
         visual_text: str,
         intent_res: IntentClassificationResult,
         tool_data_map: Optional[Dict[str, Any]] = None,
+        prefer_visual: bool = False,
     ) -> str:
         """
         Derives a clean, auditory-optimized spoken script under 40 words without markdown/bullets.
+        When prefer_visual=True (live Gemini/OpenAI reply), summarizes the actual LLM answer first.
         """
+        if prefer_visual and visual_text:
+            clean_lines = [
+                re.sub(r"[*#`>|_\[\]()]", "", l).strip()
+                for l in visual_text.split("\n")
+                if l.strip() and not l.strip().startswith(("#", "|", "```"))
+            ]
+            if clean_lines:
+                return clean_lines[0][:240]
+
         dest = intent_res.entities.destination or "your destination"
         intent = intent_res.intent
 

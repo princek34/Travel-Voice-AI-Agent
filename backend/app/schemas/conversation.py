@@ -71,3 +71,15 @@ class ChatTurnResponse(BaseModel):
     tool_results: List[ToolResultSchema] = Field(default_factory=list)
     itinerary: Optional[ItinerarySchema] = Field(default=None, description="Updated structured itinerary if modified")
     active_trip_id: Optional[str] = None
+    provider_name: Optional[str] = None
+    model_name: Optional[str] = None
+    is_live_llm: bool = False
+
+
+class ConversationSummary(BaseModel):
+    id: str
+    title: str
+    active_trip_id: Optional[str] = None
+    message_count: int = 0
+    created_at: datetime.datetime
+    updated_at: datetime.datetime

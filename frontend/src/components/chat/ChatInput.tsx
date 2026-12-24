@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { Send } from "lucide-react";
+import React, { useRef, useState } from "react";
+import { Send, Square } from "lucide-react";
 import { MicButton } from "../voice/MicButton";
 import { LiveTranscriptBubble } from "../voice/LiveTranscriptBubble";
 import { useVoiceRecorder } from "../../hooks/useVoiceRecorder";
@@ -13,16 +13,32 @@ import { ApiService } from "../../services/api";
 
 export const ChatInput: React.FC = () => {
   const [inputText, setInputText] = useState("");
+  const abortRef = useRef<AbortController | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const { voiceState, setVoiceState } = useVoiceStore();
-  const { addMessage, conversationId, setConversationId, isThinking, setIsThinking } = useChatStore();
+  const {
+    addMessage,
+    conversationId,
+    setConversationId,
+    setChatStatus,
+    isThinking,
+    isStreaming,
+    setIsThinking,
+    startStreamingMessage,
+    appendStreamingDelta,
+    finalizeStreamingMessage,
+    addActiveTool,
+    removeActiveTool,
+  } = useChatStore();
   const { activeTripId, setActiveTripId, saveItineraryToHistory } = useTripStore();
   const { setItinerary } = useItineraryStore();
   const { speak, cancel: cancelSpeech } = useSpeechSynthesis();
 
+  const busy = isThinking || isStreaming;
+
   // Setup Voice Recorder hook with instant barge-in
   const { startListening, stopListening } = useVoiceRecorder({
     onSpeechStart: () => {
-      // Barge-in: interrupt agent playback immediately when user speaks
       cancelSpeech();
       wsClient.sendVoiceInterrupt();
       wsClient.sendVoiceStart();
@@ -33,70 +49,130 @@ export const ChatInput: React.FC = () => {
     },
   });
 
-  const sendViaRest = async (text: string, isVoiceTurn: boolean) => {
+  const handleStopGeneration = () => {
+    cancelSpeech();
+    abortRef.current?.abort();
+    abortRef.current = null;
+    wsClient.sendVoiceInterrupt();
+    finalizeStreamingMessage(undefined, { content: "" });
+    setVoiceState("IDLE");
+  };
+
+  const sendViaSseFallback = async (text: string, isVoiceTurn: boolean) => {
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
-      const res = await ApiService.sendChatMessage({
-        conversation_id: conversationId || undefined,
-        message: text,
-        is_voice: isVoiceTurn,
-        trip_id: activeTripId || undefined,
-      });
-
-      if (res.conversation_id) setConversationId(res.conversation_id);
-      if (res.active_trip_id) setActiveTripId(res.active_trip_id);
-      if (res.itinerary) {
-        setItinerary(res.itinerary);
-        saveItineraryToHistory(res.itinerary);
+      await ApiService.streamChatMessage(
+        {
+          conversation_id: conversationId || undefined,
+          message: text,
+          is_voice: isVoiceTurn,
+          trip_id: activeTripId || undefined,
+        },
+        (ev) => {
+          if (ev.type === "tool_start") {
+            addActiveTool({ id: `tc-${Date.now()}`, name: ev.tool, arguments: ev.arguments || {} });
+          } else if (ev.type === "tool_end") {
+            removeActiveTool(ev.tool);
+          } else if (ev.type === "assistant_stream_start") {
+            startStreamingMessage(ev.message_id, {
+              provider_name: ev.provider_name,
+              model_name: ev.model_name,
+              is_live_llm: ev.is_live_llm,
+            });
+            if (ev.conversation_id) setConversationId(ev.conversation_id);
+            if (ev.provider_name) {
+              setChatStatus({
+                provider_name: ev.provider_name,
+                model_name: ev.model_name || "",
+                is_live_llm: Boolean(ev.is_live_llm),
+              });
+            }
+          } else if (ev.type === "assistant_stream_delta") {
+            appendStreamingDelta(ev.message_id, ev.delta);
+          } else if (ev.type === "final" && ev.response) {
+            const res = ev.response;
+            if (res.conversation_id) setConversationId(res.conversation_id);
+            if (res.active_trip_id) setActiveTripId(res.active_trip_id);
+            if (res.itinerary) {
+              setItinerary(res.itinerary);
+              saveItineraryToHistory(res.itinerary);
+            }
+            finalizeStreamingMessage(res.message_id, {
+              content: res.visual_content,
+              spoken_text: res.spoken_text,
+              tool_calls: res.tool_calls || [],
+              tool_results: res.tool_results || [],
+              provider_name: res.provider_name,
+              model_name: res.model_name,
+              is_live_llm: res.is_live_llm,
+            });
+            if (res.spoken_text) speak(res.spoken_text);
+            else setVoiceState("IDLE");
+          } else if (ev.type === "error") {
+            finalizeStreamingMessage(undefined, {
+              content: `⚠️ **Request Error**: ${ev.message || "Unable to complete response."}`,
+            });
+            setVoiceState("ERROR");
+          }
+        },
+        controller.signal
+      );
+    } catch (err: any) {
+      if (err?.name === "AbortError") {
+        setVoiceState("IDLE");
+        return;
       }
-
-      if (res.visual_content) {
-        addMessage({
-          id: `msg-${Date.now()}`,
-          role: "assistant",
+      console.error("SSE streaming failed, falling back to REST:", err);
+      try {
+        const res = await ApiService.sendChatMessage({
+          conversation_id: conversationId || undefined,
+          message: text,
+          is_voice: isVoiceTurn,
+          trip_id: activeTripId || undefined,
+        });
+        if (res.conversation_id) setConversationId(res.conversation_id);
+        if (res.active_trip_id) setActiveTripId(res.active_trip_id);
+        if (res.itinerary) {
+          setItinerary(res.itinerary);
+          saveItineraryToHistory(res.itinerary);
+        }
+        finalizeStreamingMessage(res.message_id, {
           content: res.visual_content,
           spoken_text: res.spoken_text,
           tool_calls: res.tool_calls || [],
           tool_results: res.tool_results || [],
+          provider_name: res.provider_name,
+          model_name: res.model_name,
+          is_live_llm: res.is_live_llm,
+        });
+        if (res.spoken_text) speak(res.spoken_text);
+        else setVoiceState("IDLE");
+      } catch (restErr: any) {
+        setIsThinking(false);
+        setVoiceState("ERROR");
+        addMessage({
+          id: `err-${Date.now()}`,
+          role: "assistant",
+          content:
+            `⚠️ **Connection Error**: Unable to reach backend server on port 8000.\n\n` +
+            `Start it from the project root with:\n` +
+            `\`python -m uvicorn backend.app.main:app --reload --port 8000\`\n\n` +
+            `*(${restErr?.message || "Failed to fetch"})*`,
           timestamp: new Date(),
         });
       }
-
-      if (res.spoken_text) {
-        speak(res.spoken_text);
-      } else {
-        setVoiceState("IDLE");
-      }
-      setIsThinking(false);
-    } catch (err: any) {
-      console.error("Failed to send chat message via REST:", err);
-      setIsThinking(false);
-      setVoiceState("ERROR");
-      const isConnectionError = !err?.message || err.message.includes("Failed to fetch") || err.message.includes("NetworkError") || err.message.includes("Load failed");
-      const content = isConnectionError
-        ? `⚠️ **Connection Error**: Unable to reach backend server on port 8000.\n\n` +
-          `Start the backend from the project root using the project virtualenv:\n` +
-          `- **Windows:** \`.\\.venv\\Scripts\\python.exe -m uvicorn backend.app.main:app --reload --port 8000\`\n` +
-          `- **Or launcher:** \`start_dev.bat\` / \`.\\.venv\\Scripts\\python.exe run.py\`\n\n` +
-          `*(Error details: ${err?.message || "Failed to fetch. Server not responding."})*`
-        : `⚠️ **Request Error**: ${err?.message || "An error occurred while processing your request."}`;
-
-      addMessage({
-        id: `err-${Date.now()}`,
-        role: "assistant",
-        content,
-        timestamp: new Date(),
-      });
+    } finally {
+      abortRef.current = null;
     }
   };
 
   const handleSendMessage = (textToSend: string, isVoiceTurn: boolean = false) => {
     const text = textToSend.trim();
-    if (!text || isThinking) return;
+    if (!text || busy) return;
 
-    // Interrupt any ongoing speech synthesis
     cancelSpeech();
 
-    // 1. Add User Message to Chat Store
     addMessage({
       id: `usr-${Date.now()}`,
       role: "user",
@@ -105,29 +181,29 @@ export const ChatInput: React.FC = () => {
       isVoice: isVoiceTurn,
     });
 
-    // 2. Set thinking & processing state immediately
     setIsThinking(true);
     setVoiceState("PROCESSING");
 
-    // 3. Transmit via WebSocket if connected, otherwise fallback to REST immediately
     if (wsClient.isOpen()) {
       const sent = isVoiceTurn
         ? wsClient.sendVoiceChunk(text, conversationId || undefined, activeTripId || undefined)
         : wsClient.sendTextMessage(text, conversationId || undefined, activeTripId || undefined);
 
       if (!sent) {
-        sendViaRest(text, isVoiceTurn);
+        sendViaSseFallback(text, isVoiceTurn);
       }
     } else {
-      sendViaRest(text, isVoiceTurn);
+      sendViaSseFallback(text, isVoiceTurn);
     }
 
     setInputText("");
+    if (textareaRef.current) {
+      textareaRef.current.style.height = "auto";
+    }
   };
 
   const handleMicToggle = () => {
     if (voiceState === "SPEAKING") {
-      // Barge-in: stop assistant speech
       cancelSpeech();
       wsClient.sendVoiceInterrupt();
       setVoiceState("IDLE");
@@ -142,11 +218,17 @@ export const ChatInput: React.FC = () => {
     }
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSendMessage(inputText, false);
     }
+  };
+
+  const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setInputText(e.target.value);
+    e.target.style.height = "auto";
+    e.target.style.height = `${Math.min(e.target.scrollHeight, 140)}px`;
   };
 
   return (
@@ -154,38 +236,50 @@ export const ChatInput: React.FC = () => {
       {/* Floating Real-time Speech Transcription Bubble */}
       <LiveTranscriptBubble />
 
-      <div className="flex items-center gap-2 max-w-4xl mx-auto">
+      <div className="flex items-end gap-2 max-w-4xl mx-auto">
         {/* Interactive Mic / Barge-in Button */}
-        <MicButton onToggle={handleMicToggle} disabled={isThinking} />
+        <MicButton onToggle={handleMicToggle} disabled={busy} />
 
-        {/* Text Input Field */}
+        {/* Multi-line Auto-expanding Text Input (ChatGPT / Gemini feel) */}
         <div className="relative flex-1">
-          <input
-            type="text"
+          <textarea
+            ref={textareaRef}
+            rows={1}
             value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
+            onChange={handleChange}
             onKeyDown={handleKeyDown}
-            disabled={isThinking || voiceState === "LISTENING"}
+            disabled={busy || voiceState === "LISTENING"}
             placeholder={
               voiceState === "LISTENING"
-                ? "Listening... (or speak clearly into your mic)"
+                ? "Listening... (speak clearly into your mic)"
                 : voiceState === "SPEAKING"
                 ? "Agent speaking... (tap mic to interrupt)"
-                : "Ask anything, plan a trip, or modify days..."
+                : "Ask anything, have a long chat, plan or refine a trip... (Shift+Enter for new line)"
             }
-            className="w-full bg-bg-elevated border border-border-subtle focus:border-border-active rounded-xl py-3 pl-4 pr-12 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-accent-cyan/40 transition-colors disabled:opacity-60"
+            className="w-full resize-none bg-bg-elevated border border-border-subtle focus:border-border-active rounded-xl py-3 pl-4 pr-12 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-accent-cyan/40 transition-colors disabled:opacity-60 max-h-36 overflow-y-auto"
           />
 
-          {/* Send Button */}
-          <button
-            type="button"
-            onClick={() => handleSendMessage(inputText, false)}
-            disabled={!inputText.trim() || isThinking}
-            className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-text-muted hover:text-accent-cyan disabled:opacity-40 disabled:hover:text-text-muted transition-colors rounded-lg"
-            title="Send Message (Enter)"
-          >
-            <Send className="w-4 h-4" />
-          </button>
+          {/* Send or Stop Button */}
+          {busy ? (
+            <button
+              type="button"
+              onClick={handleStopGeneration}
+              className="absolute right-2 bottom-2 p-2 text-red-400 hover:text-red-300 bg-red-950/40 rounded-lg transition-colors"
+              title="Stop response"
+            >
+              <Square className="w-4 h-4 fill-current" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => handleSendMessage(inputText, false)}
+              disabled={!inputText.trim()}
+              className="absolute right-2 bottom-2 p-2 text-text-muted hover:text-accent-cyan disabled:opacity-40 disabled:hover:text-text-muted transition-colors rounded-lg"
+              title="Send Message (Enter)"
+            >
+              <Send className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
     </div>

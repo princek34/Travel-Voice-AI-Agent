@@ -55,11 +55,12 @@ async def websocket_voice_endpoint(websocket: WebSocket):
     active_trip_id: Optional[str] = None
 
     try:
-        # Initial greeting state
+        # Initial greeting state including live LLM provider status
         await manager.send_json(websocket, {
             "type": "agent_state",
             "state": "idle",
             "conversation_id": conversation_id,
+            **orchestrator.get_provider_info(),
         })
 
         while True:
@@ -117,7 +118,8 @@ async def websocket_voice_endpoint(websocket: WebSocket):
                         "user_text": user_text,
                     })
 
-                    # Process Turn with Database Session
+                    turn_res: Optional[ChatTurnResponse] = None
+                    # Process Turn with Database Session + Live Token Streaming
                     async with async_session_factory() as db:
                         try:
                             conv = await ConversationService.get_or_create(
@@ -125,6 +127,7 @@ async def websocket_voice_endpoint(websocket: WebSocket):
                                 conversation_id=conversation_id,
                                 trip_id=active_trip_id,
                             )
+                            await ConversationService.maybe_set_title(db, conv, user_text)
                             effective_trip_id = active_trip_id or (str(conv.active_trip_id) if conv.active_trip_id else None)
                             history = await ConversationService.get_conversation_history(
                                 db, conversation_id, limit=settings.MAX_CONVERSATION_HISTORY_TURNS
@@ -152,12 +155,6 @@ async def websocket_voice_endpoint(websocket: WebSocket):
                                     if active_it:
                                         trip_context["itinerary"] = TripService.map_db_itinerary_to_schema(active_it, trip=trip).model_dump()
 
-                            # Emit Tool Execution Badges
-                            await manager.send_json(websocket, {
-                                "type": "agent_state",
-                                "state": "executing_tools",
-                            })
-
                             req = ChatTurnRequest(
                                 conversation_id=conversation_id,
                                 message=user_text,
@@ -165,26 +162,20 @@ async def websocket_voice_endpoint(websocket: WebSocket):
                                 trip_id=effective_trip_id,
                             )
 
-                            # Execute Agent Turn
-                            turn_res: ChatTurnResponse = await orchestrator.process_turn(
+                            # Stream live tokens & tool telemetry
+                            async for event in orchestrator.process_turn_stream(
                                 request=req,
                                 conversation_history=history,
                                 active_trip_context=trip_context,
-                            )
+                            ):
+                                ev_type = event.get("type")
+                                if ev_type == "final":
+                                    turn_res = event["response"]
+                                else:
+                                    await manager.send_json(websocket, event)
 
-                            # Broadcast executed tools
-                            for tc in turn_res.tool_calls:
-                                await manager.send_json(websocket, {
-                                    "type": "tool_start",
-                                    "tool": tc.name,
-                                    "arguments": tc.arguments,
-                                })
-                            for tr in turn_res.tool_results:
-                                await manager.send_json(websocket, {
-                                    "type": "tool_end",
-                                    "tool": tr.tool_name,
-                                    "success": tr.success,
-                                })
+                            if turn_res is None:
+                                raise RuntimeError("Orchestrator stream ended without final response.")
 
                             # Handle Itinerary Creation/Update
                             if turn_res.itinerary:
@@ -211,7 +202,7 @@ async def websocket_voice_endpoint(websocket: WebSocket):
                                 # Emit Structured Itinerary Update to UI
                                 await manager.send_json(websocket, {
                                     "type": "itinerary_update",
-                                    "itinerary": turn_res.itinerary.model_dump(),
+                                    "itinerary": turn_res.itinerary.model_dump(mode="json"),
                                     "active_trip_id": effective_trip_id,
                                 })
 
@@ -228,17 +219,21 @@ async def websocket_voice_endpoint(websocket: WebSocket):
                             await db.rollback()
                             raise
 
-                    # Emit Speaking State & Spoken Audio Response
+                    # Emit Speaking State & Spoken Audio Response (finalizes streamed bubble)
                     await manager.send_json(websocket, {
                         "type": "agent_state",
                         "state": "speaking",
+                        "message_id": turn_res.message_id,
                         "spoken_text": turn_res.spoken_text,
                         "visual_content": turn_res.visual_content,
                         "tool_calls": [tc.model_dump() for tc in turn_res.tool_calls],
                         "tool_results": [tr.model_dump() for tr in turn_res.tool_results],
-                        "itinerary": turn_res.itinerary.model_dump() if turn_res.itinerary else None,
+                        "itinerary": turn_res.itinerary.model_dump(mode="json") if turn_res.itinerary else None,
                         "conversation_id": conversation_id,
                         "active_trip_id": active_trip_id,
+                        "provider_name": turn_res.provider_name,
+                        "model_name": turn_res.model_name,
+                        "is_live_llm": turn_res.is_live_llm,
                     })
                 except Exception as exc:
                     logger.error(f"Error handling message turn in WebSocket: {exc}", exc_info=True)

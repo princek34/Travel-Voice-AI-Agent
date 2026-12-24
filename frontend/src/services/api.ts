@@ -1,4 +1,4 @@
-import { ChatTurnRequest, ChatTurnResponse } from "../types/chat";
+import { ChatStatus, ChatTurnRequest, ChatTurnResponse, ConversationSummary } from "../types/chat";
 import { Trip } from "../types/trip";
 import { Itinerary } from "../types/itinerary";
 
@@ -64,6 +64,84 @@ export class ApiService {
         } catch {}
       }
       throw err;
+    }
+  }
+
+  static async getChatStatus(): Promise<ChatStatus | null> {
+    try {
+      const res = await fetch(`${API_BASE}/chat/status`);
+      if (!res.ok) return null;
+      return res.json();
+    } catch {
+      return null;
+    }
+  }
+
+  static async listConversations(): Promise<ConversationSummary[]> {
+    try {
+      const res = await fetch(`${API_BASE}/chat/conversations`);
+      if (!res.ok) return [];
+      return res.json();
+    } catch {
+      return [];
+    }
+  }
+
+  static async getConversation(conversationId: string): Promise<any | null> {
+    try {
+      const res = await fetch(`${API_BASE}/chat/conversations/${conversationId}`);
+      if (!res.ok) return null;
+      return res.json();
+    } catch {
+      return null;
+    }
+  }
+
+  static async deleteConversation(conversationId: string): Promise<boolean> {
+    try {
+      const res = await fetch(`${API_BASE}/chat/conversations/${conversationId}`, {
+        method: "DELETE",
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  static async streamChatMessage(
+    payload: ChatTurnRequest,
+    onEvent: (event: any) => void,
+    signal?: AbortSignal
+  ): Promise<void> {
+    const res = await fetch(`${API_BASE}/chat/stream`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal,
+    });
+    if (!res.ok || !res.body) {
+      throw new Error(`Stream error ${res.status}`);
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split("\n\n");
+      buffer = parts.pop() || "";
+      for (const part of parts) {
+        for (const line of part.split("\n")) {
+          if (line.startsWith("data:")) {
+            const raw = line.slice(5).trim();
+            if (!raw) continue;
+            try {
+              onEvent(JSON.parse(raw));
+            } catch {}
+          }
+        }
+      }
     }
   }
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from typing import Any, Dict, List, Optional, Type, TypeVar
+from typing import Any, AsyncIterator, Dict, List, Optional, Type, TypeVar
 import httpx
 from pydantic import BaseModel
 
@@ -155,6 +155,58 @@ class GeminiProvider(BaseLLMProvider):
                     raise RuntimeError(f"Failed to generate Gemini response: {str(e)}")
 
         raise RuntimeError(f"Gemini API request failed after retries: {last_err}")
+
+    async def stream_text(
+        self,
+        messages: List[LLMMessage],
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+    ) -> AsyncIterator[str]:
+        """
+        Streams Gemini tokens live via :streamGenerateContent?alt=sse.
+        """
+        if not self.api_key:
+            raise RuntimeError("GEMINI_API_KEY is not configured.")
+
+        system_instruction, contents = self._convert_messages(messages)
+        payload: Dict[str, Any] = {
+            "contents": contents,
+            "generationConfig": {
+                "temperature": temperature if temperature is not None else self.temperature,
+                "maxOutputTokens": max_tokens if max_tokens is not None else self.max_tokens,
+            },
+        }
+        if system_instruction:
+            payload["systemInstruction"] = {"parts": [{"text": system_instruction}]}
+
+        url = f"{self.base_url}/models/{self.model}:streamGenerateContent?alt=sse"
+        headers = {"x-goog-api-key": self.api_key, "Content-Type": "application/json"}
+
+        async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+            async with client.stream("POST", url, json=payload, headers=headers) as res:
+                if res.status_code >= 400:
+                    body = await res.aread()
+                    logger.error(f"Gemini stream error {res.status_code}: {body.decode('utf-8', errors='ignore')}")
+                    raise RuntimeError(f"Gemini streaming request failed: {res.status_code}")
+
+                async for line in res.aiter_lines():
+                    if not line or not line.startswith("data:"):
+                        continue
+                    data_str = line[5:].strip()
+                    if not data_str or data_str == "[DONE]":
+                        continue
+                    try:
+                        chunk = json.loads(data_str)
+                    except json.JSONDecodeError:
+                        continue
+                    candidates = chunk.get("candidates") or []
+                    if not candidates:
+                        continue
+                    parts = candidates[0].get("content", {}).get("parts") or []
+                    for part in parts:
+                        text = part.get("text") if isinstance(part, dict) else None
+                        if text:
+                            yield text
 
     async def generate_structured(
         self,

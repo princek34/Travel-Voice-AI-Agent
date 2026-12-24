@@ -1,6 +1,7 @@
+import asyncio
 import json
 import re
-from typing import Any, Dict, List, Optional, Type, TypeVar
+from typing import Any, AsyncIterator, Dict, List, Optional, Type, TypeVar
 from pydantic import BaseModel
 
 from backend.app.agents.providers.base import (
@@ -376,6 +377,22 @@ class MockLLMProvider(BaseLLMProvider):
             finish_reason="stop",
             usage={"prompt_tokens": 15, "completion_tokens": 45, "total_tokens": 60},
         )
+
+    async def stream_text(
+        self,
+        messages: List[LLMMessage],
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+    ) -> AsyncIterator[str]:
+        resp = await self.generate_text(messages, temperature=temperature, max_tokens=max_tokens)
+        words = resp.content.split(" ")
+        chunk_size = 4
+        for i in range(0, len(words), chunk_size):
+            piece = " ".join(words[i : i + chunk_size])
+            if i + chunk_size < len(words):
+                piece += " "
+            yield piece
+            await asyncio.sleep(0.015)
 
     async def generate_structured(
         self,

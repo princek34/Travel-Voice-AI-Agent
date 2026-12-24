@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Any, Dict, List, Optional, Type, TypeVar, Union
+from typing import Any, AsyncIterator, Dict, List, Optional, Type, TypeVar, Union
 from pydantic import BaseModel, Field
 
 T = TypeVar("T", bound=BaseModel)
@@ -101,3 +101,17 @@ class BaseLLMProvider(ABC):
         Verifies provider connectivity and credentials.
         """
         pass
+
+    async def stream_text(
+        self,
+        messages: List[LLMMessage],
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+    ) -> AsyncIterator[str]:
+        """
+        Streams text tokens incrementally for live ChatGPT/Gemini-style responses.
+        Default fallback yields the full generate_text response in one chunk.
+        """
+        resp = await self.generate_text(messages, temperature=temperature, max_tokens=max_tokens)
+        if resp.content:
+            yield resp.content

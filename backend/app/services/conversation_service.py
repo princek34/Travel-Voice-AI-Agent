@@ -119,5 +119,44 @@ class ConversationService:
         user_id: Optional[str] = None,
         limit: int = 50,
     ) -> List[Conversation]:
+        from sqlalchemy import select
+        from sqlalchemy.orm import selectinload
+
+        stmt = select(Conversation).options(selectinload(Conversation.messages))
+        if user_id:
+            stmt = stmt.where(Conversation.user_id == user_id)
+        stmt = stmt.order_by(Conversation.updated_at.desc()).limit(limit)
+        res = await db.execute(stmt)
+        return list(res.scalars().all())
+
+    @staticmethod
+    async def get_conversation(
+        db: AsyncSession,
+        conversation_id: str,
+    ) -> Optional[Conversation]:
         repo = ConversationRepository(db)
-        return await repo.list_all(limit=limit)
+        return await repo.get_with_messages(conversation_id)
+
+    @staticmethod
+    async def delete_conversation(
+        db: AsyncSession,
+        conversation_id: str,
+    ) -> bool:
+        repo = ConversationRepository(db)
+        conv = await repo.get_by_id(conversation_id)
+        if not conv:
+            return False
+        await repo.delete(conv)
+        return True
+
+    @staticmethod
+    async def maybe_set_title(
+        db: AsyncSession,
+        conversation: Conversation,
+        first_message: str,
+    ) -> None:
+        if conversation.title in ("New Travel Planning Session", "New Travel Conversation", ""):
+            cleaned = " ".join(first_message.strip().split())
+            if cleaned:
+                conversation.title = cleaned[:57] + ("..." if len(cleaned) > 60 else "")
+                await db.flush()

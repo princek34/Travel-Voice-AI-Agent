@@ -8,7 +8,17 @@ import { useSpeechSynthesis } from "./useSpeechSynthesis";
 
 export function useWebSocket() {
   const { setVoiceState, setGatewayStatus } = useVoiceStore();
-  const { addMessage, setIsThinking, addActiveTool, removeActiveTool, setConversationId } = useChatStore();
+  const {
+    addMessage,
+    setIsThinking,
+    addActiveTool,
+    removeActiveTool,
+    setConversationId,
+    setChatStatus,
+    startStreamingMessage,
+    appendStreamingDelta,
+    finalizeStreamingMessage,
+  } = useChatStore();
   const { setItinerary } = useItineraryStore();
   const { setActiveTripId, saveItineraryToHistory } = useTripStore();
   const { speak } = useSpeechSynthesis();
@@ -29,7 +39,36 @@ export function useWebSocket() {
       if (!data || !data.type) return;
 
       switch (data.type) {
+        case "assistant_stream_start":
+          startStreamingMessage(data.message_id, {
+            provider_name: data.provider_name,
+            model_name: data.model_name,
+            is_live_llm: data.is_live_llm,
+          });
+          if (data.conversation_id) setConversationId(data.conversation_id);
+          if (data.provider_name) {
+            setChatStatus({
+              provider_name: data.provider_name,
+              model_name: data.model_name || "",
+              is_live_llm: Boolean(data.is_live_llm),
+            });
+          }
+          break;
+
+        case "assistant_stream_delta":
+          if (data.message_id && data.delta) {
+            appendStreamingDelta(data.message_id, data.delta);
+          }
+          break;
+
         case "agent_state":
+          if (data.provider_name) {
+            setChatStatus({
+              provider_name: data.provider_name,
+              model_name: data.model_name || "",
+              is_live_llm: Boolean(data.is_live_llm),
+            });
+          }
           if (data.state === "listening") setVoiceState("LISTENING");
           else if (data.state === "thinking" || data.state === "executing_tools") {
             setVoiceState("PROCESSING");
@@ -45,14 +84,14 @@ export function useWebSocket() {
               speakRef.current(data.spoken_text);
             }
             if (data.visual_content) {
-              addMessage({
-                id: `msg-${Date.now()}`,
-                role: "assistant",
+              finalizeStreamingMessage(data.message_id, {
                 content: data.visual_content,
                 spoken_text: data.spoken_text,
                 tool_calls: data.tool_calls || [],
                 tool_results: data.tool_results || [],
-                timestamp: new Date(),
+                provider_name: data.provider_name,
+                model_name: data.model_name,
+                is_live_llm: data.is_live_llm,
               });
             }
           } else if (data.state === "idle") {
@@ -84,11 +123,8 @@ export function useWebSocket() {
         case "error":
           setVoiceState("ERROR");
           setIsThinking(false);
-          addMessage({
-            id: `err-${Date.now()}`,
-            role: "assistant",
+          finalizeStreamingMessage(undefined, {
             content: `⚠️ **Error Processing Request**\n\n${data.message || "An unexpected error occurred. Please try again."}`,
-            timestamp: new Date(),
           });
           break;
 
@@ -101,5 +137,20 @@ export function useWebSocket() {
       unsubStatus();
       unsubscribe();
     };
-  }, [addActiveTool, addMessage, removeActiveTool, saveItineraryToHistory, setConversationId, setItinerary, setIsThinking, setActiveTripId, setVoiceState, setGatewayStatus]);
+  }, [
+    addActiveTool,
+    addMessage,
+    appendStreamingDelta,
+    finalizeStreamingMessage,
+    removeActiveTool,
+    saveItineraryToHistory,
+    setActiveTripId,
+    setChatStatus,
+    setConversationId,
+    setGatewayStatus,
+    setIsThinking,
+    setItinerary,
+    setVoiceState,
+    startStreamingMessage,
+  ]);
 }

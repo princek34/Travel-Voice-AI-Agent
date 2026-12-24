@@ -11,6 +11,29 @@ export interface Message {
   itinerary?: Itinerary;
   timestamp: Date;
   isVoice?: boolean;
+  isStreaming?: boolean;
+  provider_name?: string;
+  model_name?: string;
+  is_live_llm?: boolean;
+}
+
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  active_trip_id?: string | null;
+  message_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChatStatus {
+  provider_name: string;
+  model_name: string;
+  is_live_llm: boolean;
+  configured_provider?: string;
+  max_history_turns?: number;
+  keys_configured?: Record<string, boolean>;
+  prefer_live_free_apis?: boolean;
 }
 
 export interface ChatTurnRequest {
@@ -31,4 +54,7 @@ export interface ChatTurnResponse {
   tool_results: ToolResult[];
   itinerary?: Itinerary;
   active_trip_id?: string;
+  provider_name?: string;
+  model_name?: string;
+  is_live_llm?: boolean;
 }

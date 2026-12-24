@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import time
-from typing import Any, Dict, List, Optional, Type, TypeVar
+from typing import Any, AsyncIterator, Dict, List, Optional, Type, TypeVar
 from pydantic import BaseModel
 from openai import AsyncOpenAI, APIError, AuthenticationError, RateLimitError
 
@@ -93,6 +93,30 @@ class OpenAIProvider(BaseLLMProvider):
         except Exception as e:
             logger.error(f"Unexpected error in OpenAIProvider.generate_text: {e}", exc_info=True)
             raise RuntimeError(f"Failed to generate LLM response: {str(e)}")
+
+    async def stream_text(
+        self,
+        messages: List[LLMMessage],
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+    ) -> AsyncIterator[str]:
+        """
+        Streams OpenAI-compatible tokens live using stream=True.
+        """
+        temp = temperature if temperature is not None else self.temperature
+        tokens = max_tokens if max_tokens is not None else self.max_tokens
+        stream = await self.client.chat.completions.create(
+            model=self.model,
+            messages=self._convert_messages(messages),
+            temperature=temp,
+            max_tokens=tokens,
+            stream=True,
+        )
+        async for chunk in stream:
+            if chunk.choices:
+                delta = chunk.choices[0].delta.content
+                if delta:
+                    yield delta
 
     async def generate_structured(
         self,
