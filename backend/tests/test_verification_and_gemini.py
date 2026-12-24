@@ -213,3 +213,25 @@ def test_cross_city_guard_blocks_taj_mahal_for_jaisalmer_and_fuzzy_matches_typo(
     typo_res = IntentClassifier.parse_fast_rules("Plan a trip to jasilemern rajsthan")
     assert typo_res is not None
     assert typo_res.entities.destination == "Jaisalmer"
+
+
+@pytest.mark.asyncio
+async def test_export_card_notes_endpoint_returns_structured_short_notes(client):
+    res = await client.post(
+        "/api/v1/itineraries/export-card-notes",
+        json={
+            "destination": "Jaisalmer",
+            "total_days": 3,
+            "currency": "INR",
+            "total_estimated_cost": 12000.0,
+            "activities_summary": ["Jaisalmer Fort", "Gadisar Lake", "Kalbelia"],
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["destination"] == "Jaisalmer"
+    assert body["tagline"]
+    assert len(body["quick_tips"]) >= 3
+    assert len(body["packing_checklist"]) >= 4
+    assert "cheapest" in body["stay_summary"]
+    assert "luxury" in body["stay_summary"]
