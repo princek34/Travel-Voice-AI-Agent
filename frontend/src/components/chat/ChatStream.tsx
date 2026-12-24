@@ -123,19 +123,19 @@ export const ChatStream: React.FC = () => {
           }
         >
           {isLive ? <Sparkles className="w-3 h-3 shrink-0" /> : <WifiOff className="w-3 h-3 shrink-0" />}
-          <span className="truncate max-w-[145px] sm:max-w-[185px]">{providerLabel}</span>
+          <span className="truncate max-w-[125px] sm:max-w-[185px]">{providerLabel}</span>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => setShowHistory((s) => !s)}
-            className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-lg bg-bg-elevated hover:bg-bg-surface border border-border-subtle text-text-secondary hover:text-text-primary transition-colors shrink-0"
+            className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold px-1.5 sm:px-2 py-1 rounded-lg bg-bg-elevated hover:bg-bg-surface border border-border-subtle text-text-secondary hover:text-text-primary transition-colors shrink-0"
             title="Past conversations"
           >
-            <History className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">History</span>
-            <ChevronDown className="w-3 h-3 shrink-0" />
+            <History className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+            <span>History</span>
+            <ChevronDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0" />
           </button>
           <button
             type="button"
@@ -143,10 +143,10 @@ export const ChatStream: React.FC = () => {
               startNewChat();
               setShowHistory(false);
             }}
-            className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-lg bg-accent-cyan/15 hover:bg-accent-cyan/25 border border-accent-cyan/40 text-accent-cyan transition-colors shrink-0"
+            className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold px-1.5 sm:px-2 py-1 rounded-lg bg-accent-cyan/15 hover:bg-accent-cyan/25 border border-accent-cyan/40 text-accent-cyan transition-colors shrink-0"
             title="Start a new chat"
           >
-            <Plus className="w-3.5 h-3.5 shrink-0" />
+            <Plus className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
             <span>New</span>
           </button>
         </div>

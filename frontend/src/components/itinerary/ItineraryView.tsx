@@ -120,46 +120,49 @@ export const ItineraryView: React.FC = () => {
         </div>
       )}
 
-      {/* View Switcher Bar */}
-      <div className="flex items-center justify-between gap-2 bg-bg-surface p-1.5 rounded-xl border border-border-subtle overflow-x-auto scrollbar-none">
-        <div className="flex items-center gap-1.5 shrink-0">
+      {/* View Switcher Bar — all 3 options fit in one row on small screens */}
+      <div className="flex items-center justify-between gap-2 bg-bg-surface p-1 sm:p-1.5 rounded-xl border border-border-subtle">
+        <div className="grid grid-cols-3 sm:flex sm:items-center gap-1 sm:gap-1.5 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => setViewMode("roadmap")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
+            className={`px-1 sm:px-3 py-1.5 rounded-lg text-[10px] sm:text-xs font-semibold flex items-center justify-center gap-1 sm:gap-1.5 transition-all ${
               viewMode === "roadmap"
                 ? "bg-accent-cyan text-bg-primary shadow-sm"
                 : "text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
             }`}
           >
-            <Map className="w-3.5 h-3.5 shrink-0" />
-            <span>🗺️ Image Roadmap</span>
+            <Map className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+            <span className="sm:hidden">Roadmap</span>
+            <span className="hidden sm:inline">🗺️ Image Roadmap</span>
           </button>
 
           <button
             type="button"
             onClick={() => setViewMode("timeline")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
+            className={`px-1 sm:px-3 py-1.5 rounded-lg text-[10px] sm:text-xs font-semibold flex items-center justify-center gap-1 sm:gap-1.5 transition-all ${
               viewMode === "timeline"
                 ? "bg-accent-cyan text-bg-primary shadow-sm"
                 : "text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
             }`}
           >
-            <Calendar className="w-3.5 h-3.5 shrink-0" />
-            <span>📅 Day Timeline</span>
+            <Calendar className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+            <span className="sm:hidden">Timeline</span>
+            <span className="hidden sm:inline">📅 Day Timeline</span>
           </button>
 
           <button
             type="button"
             onClick={() => setViewMode("places")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
+            className={`px-1 sm:px-3 py-1.5 rounded-lg text-[10px] sm:text-xs font-semibold flex items-center justify-center gap-1 sm:gap-1.5 transition-all ${
               viewMode === "places"
                 ? "bg-accent-cyan text-bg-primary shadow-sm"
                 : "text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
             }`}
           >
-            <Hotel className="w-3.5 h-3.5 shrink-0" />
-            <span>🏨 Sights & Hotels</span>
+            <Hotel className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+            <span className="sm:hidden">Sights & Stays</span>
+            <span className="hidden sm:inline">🏨 Sights & Hotels</span>
           </button>
         </div>
 

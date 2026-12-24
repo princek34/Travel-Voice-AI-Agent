@@ -31,30 +31,30 @@ export const MainLayout: React.FC = () => {
         {/* Top Header */}
         <Header />
 
-        {/* Mobile Tab Switcher (automatically shown on phones/small tablets) */}
+        {/* Mobile Tab Switcher (all top-level workspace tabs visible in one line) */}
         <div className="flex md:hidden border-b border-border-subtle bg-bg-surface shrink-0">
           <button
             type="button"
             onClick={() => setActiveMobileTab("chat")}
-            className={`flex-1 py-2.5 px-2 text-xs font-semibold flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
+            className={`flex-1 min-w-0 py-2 px-1.5 text-[11px] font-semibold flex items-center justify-center gap-1 border-b-2 transition-colors ${
               activeMobileTab === "chat"
                 ? "border-accent-cyan text-accent-cyan bg-accent-cyan/5"
                 : "border-transparent text-text-muted hover:text-text-secondary"
             }`}
           >
-            <MessageSquare className="w-4 h-4 shrink-0" />
+            <MessageSquare className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">Chat & Voice</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveMobileTab("itinerary")}
-            className={`flex-1 py-2.5 px-2 text-xs font-semibold flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
+            className={`flex-1 min-w-0 py-2 px-1.5 text-[11px] font-semibold flex items-center justify-center gap-1 border-b-2 transition-colors ${
               activeMobileTab === "itinerary"
                 ? "border-accent-cyan text-accent-cyan bg-accent-cyan/5"
                 : "border-transparent text-text-muted hover:text-text-secondary"
             }`}
           >
-            <Calendar className="w-4 h-4 shrink-0" />
+            <Calendar className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">
               {itinerary ? `${itinerary.destination} Plan` : "Itinerary & Plan"}
             </span>

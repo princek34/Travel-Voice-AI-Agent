@@ -98,7 +98,7 @@ export const VisualRoadmapView: React.FC<VisualRoadmapViewProps> = ({ itinerary 
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* 1. Visual Hero Banner */}
       <div className="relative rounded-2xl overflow-hidden shadow-2xl border border-border-subtle group">
-        <div className="h-60 sm:h-72 w-full relative">
+        <div className="h-52 sm:h-72 w-full relative">
           <DynamicPlaceImage
             key={`hero-${itinerary.destination}-${resolvedHeroSrc || "live"}`}
             query={itinerary.destination}
@@ -135,17 +135,17 @@ export const VisualRoadmapView: React.FC<VisualRoadmapViewProps> = ({ itinerary 
               <Sparkles className="w-3.5 h-3.5" />
               <span>Visual Travel Roadmap & Sights</span>
             </span>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-white font-display flex items-center gap-2">
-              <MapPin className="w-6 h-6 text-accent-cyan" />
-              <span>{itinerary.destination}</span>
+            <h2 className="text-xl sm:text-3xl font-extrabold text-white font-display flex items-center gap-1.5 sm:gap-2">
+              <MapPin className="w-5 h-5 sm:w-6 sm:h-6 text-accent-cyan shrink-0" />
+              <span className="truncate">{itinerary.destination}</span>
             </h2>
-            <p className="text-xs text-gray-200 italic mt-0.5 line-clamp-1">
+            <p className="text-[11px] sm:text-xs text-gray-200 italic mt-0.5 line-clamp-1">
               "{hero.joyQuote}"
             </p>
           </div>
 
           {/* Quick Stats Pill */}
-          <div className="flex items-center gap-3 bg-bg-surface/90 backdrop-blur-md px-3.5 py-2 rounded-xl border border-border-subtle shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 bg-bg-surface/90 backdrop-blur-md px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl border border-border-subtle shrink-0 self-start sm:self-auto">
             <div className="text-left">
               <span className="text-[10px] text-text-muted uppercase block font-mono">Duration</span>
               <span className="text-xs font-bold text-text-primary font-mono">{itinerary.total_days} Days</span>
@@ -174,7 +174,7 @@ export const VisualRoadmapView: React.FC<VisualRoadmapViewProps> = ({ itinerary 
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          <div className="grid grid-cols-3 lg:grid-cols-6 gap-1.5 sm:gap-2.5">
             {displayedLandmarks.map((landmark, idx) => (
               <div
                 key={`${itinerary.destination}-lm-${landmark.name}-${idx}`}
@@ -189,7 +189,7 @@ export const VisualRoadmapView: React.FC<VisualRoadmapViewProps> = ({ itinerary 
                 }
                 className="relative rounded-xl overflow-hidden group cursor-pointer border border-border-subtle hover:border-amber-400/50 transition-all shadow-sm"
               >
-                <div className="h-28 w-full relative">
+                <div className="h-24 sm:h-28 w-full relative">
                   <DynamicPlaceImage
                     key={`${itinerary.destination}-lm-img-${landmark.name}-${landmark.verified ? landmark.image : "live"}`}
                     query={landmark.name}
@@ -201,11 +201,11 @@ export const VisualRoadmapView: React.FC<VisualRoadmapViewProps> = ({ itinerary 
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#0B0F17] via-transparent to-transparent opacity-80" />
                 </div>
-                <div className="absolute bottom-2 left-2 right-2">
-                  <span className="text-[9px] font-mono text-amber-300 bg-amber-950/80 px-1.5 py-0.5 rounded block w-fit mb-0.5 border border-amber-700/50 truncate max-w-full">
+                <div className="absolute bottom-1.5 left-1.5 right-1.5 sm:bottom-2 sm:left-2 sm:right-2">
+                  <span className="text-[8px] sm:text-[9px] font-mono text-amber-300 bg-amber-950/80 px-1 sm:px-1.5 py-0.5 rounded block w-fit mb-0.5 border border-amber-700/50 truncate max-w-full">
                     {landmark.tag}
                   </span>
-                  <h5 className="text-xs font-bold text-white leading-tight truncate">
+                  <h5 className="text-[10px] sm:text-xs font-bold text-white leading-tight truncate">
                     {landmark.name}
                   </h5>
                 </div>
@@ -260,10 +260,10 @@ export const VisualRoadmapView: React.FC<VisualRoadmapViewProps> = ({ itinerary 
                   {/* Day Header Trigger */}
                   <div
                     onClick={() => setExpandedDay(isSelected ? null : day.day_number)}
-                    className="p-4 flex items-center justify-between cursor-pointer hover:bg-bg-elevated/40 transition-colors gap-3"
+                    className="p-3 sm:p-4 flex flex-wrap sm:flex-nowrap items-center justify-between cursor-pointer hover:bg-bg-elevated/40 transition-colors gap-2 sm:gap-3"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="w-14 h-14 rounded-xl overflow-hidden relative shrink-0 border border-border-subtle/80">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                      <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl overflow-hidden relative shrink-0 border border-border-subtle/80">
                         <DynamicPlaceImage
                           key={`${itinerary.destination}-day-${day.day_number}-${stageQuery}`}
                           query={stageQuery}
@@ -273,23 +273,23 @@ export const VisualRoadmapView: React.FC<VisualRoadmapViewProps> = ({ itinerary 
                           className="w-full h-full object-cover"
                         />
                       </div>
-                      <div>
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className="text-xs font-mono font-bold text-accent-cyan bg-accent-cyan/10 px-2 py-0.5 rounded">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-0.5 sm:mb-1">
+                          <span className="text-[10px] sm:text-xs font-mono font-bold text-accent-cyan bg-accent-cyan/10 px-1.5 sm:px-2 py-0.5 rounded">
                             Stage {day.day_number}
                           </span>
-                          <span className="text-xs text-text-muted font-mono">
+                          <span className="text-[10px] sm:text-xs text-text-muted font-mono truncate">
                             {day.weather_summary || "☀️ 22°C Clear"}
                           </span>
                         </div>
-                        <h4 className="text-sm font-bold text-text-primary font-display">
+                        <h4 className="text-xs sm:text-sm font-bold text-text-primary font-display">
                           {day.theme}
                         </h4>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0">
-                      <span className="font-mono text-xs font-semibold text-emerald-400 bg-emerald-950/40 px-2 py-1 rounded border border-emerald-800/40">
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-mono text-[10px] sm:text-xs font-semibold text-emerald-400 bg-emerald-950/40 px-2 py-1 rounded border border-emerald-800/40">
                         {itinerary.currency} {day.day_estimated_cost?.toLocaleString() || 0}
                       </span>
                     </div>

@@ -119,16 +119,16 @@ export const CostSummaryWidget: React.FC<CostSummaryWidgetProps> = ({
           </p>
         </div>
 
-        {/* Interactive Travel Style & Person Switcher */}
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+        {/* Interactive Travel Style & Person Switcher — fits in one compact row on mobile */}
+        <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full sm:w-auto">
           {/* Style Selector */}
-          <div className="flex items-center bg-bg-elevated p-1 rounded-xl border border-border-subtle text-[11px] font-semibold">
+          <div className="grid grid-cols-3 sm:flex items-center bg-bg-elevated p-0.5 sm:p-1 rounded-xl border border-border-subtle text-[9px] sm:text-[11px] font-semibold flex-1 sm:flex-none">
             {(["budget", "balanced", "luxury"] as const).map((style) => (
               <button
                 key={style}
                 type="button"
                 onClick={() => setStyleMultiplier(style)}
-                className={`px-2 sm:px-2.5 py-1 rounded-lg transition-all capitalize whitespace-nowrap ${
+                className={`px-1 sm:px-2.5 py-1 rounded-lg transition-all capitalize whitespace-nowrap text-center ${
                   styleMultiplier === style
                     ? "bg-accent-cyan text-bg-primary font-bold shadow-sm"
                     : "text-text-secondary hover:text-text-primary"
@@ -140,17 +140,17 @@ export const CostSummaryWidget: React.FC<CostSummaryWidgetProps> = ({
           </div>
 
           {/* Person Selector */}
-          <div className="flex items-center gap-1 bg-bg-elevated px-2 py-1 rounded-xl border border-border-subtle text-xs">
-            <Users className="w-3.5 h-3.5 text-text-muted" />
+          <div className="flex items-center gap-1 bg-bg-elevated px-1.5 sm:px-2 py-1 rounded-xl border border-border-subtle text-[10px] sm:text-xs shrink-0">
+            <Users className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-text-muted shrink-0" />
             <select
               value={travelerCount}
               onChange={(e) => setTravelerCount(Number(e.target.value))}
-              className="bg-transparent text-text-primary font-mono text-[11px] focus:outline-none cursor-pointer"
+              className="bg-transparent text-text-primary font-mono text-[10px] sm:text-[11px] focus:outline-none cursor-pointer"
             >
-              <option value={1}>1 Person</option>
-              <option value={2}>2 People</option>
-              <option value={3}>3 People</option>
-              <option value={4}>4 People</option>
+              <option value={1}>1P</option>
+              <option value={2}>2P</option>
+              <option value={3}>3P</option>
+              <option value={4}>4P</option>
             </select>
           </div>
         </div>

@@ -158,7 +158,7 @@ export const DestinationHighlightsWidget: React.FC<DestinationHighlightsWidgetPr
   const langar = ragData?.free_or_langar;
 
   return (
-    <div className="bg-bg-surface/90 backdrop-blur-md border border-border-subtle hover:border-amber-400/30 transition-all rounded-2xl p-4 md:p-5 shadow-xl space-y-4">
+    <div className="bg-bg-surface/90 backdrop-blur-md border border-border-subtle hover:border-amber-400/30 transition-all rounded-2xl p-3 sm:p-4 md:p-5 shadow-xl space-y-3 sm:space-y-4">
       {/* Header with Grounded Destination Intelligence */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border-subtle/80">
         <div className="flex items-center gap-3">
@@ -180,93 +180,97 @@ export const DestinationHighlightsWidget: React.FC<DestinationHighlightsWidgetPr
           </div>
         </div>
 
-        {/* Tab switchers */}
-        <div className="flex items-center gap-1 bg-bg-elevated p-1 rounded-xl self-start sm:self-auto border border-border-subtle overflow-x-auto scrollbar-none">
+        {/* Tab switchers — all options visible in one row on small screens */}
+        <div
+          className={`grid ${
+            langar ? "grid-cols-5" : "grid-cols-4"
+          } sm:flex sm:items-center gap-1 bg-bg-elevated p-1 rounded-xl w-full sm:w-auto sm:self-auto border border-border-subtle`}
+        >
           <button
             type="button"
             onClick={() => setActiveTab("places")}
-            className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 whitespace-nowrap ${
+            className={`px-1 sm:px-2.5 py-1.5 sm:py-1 text-[9px] sm:text-xs font-semibold rounded-lg transition-colors flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 ${
               activeTab === "places" ? "bg-amber-500 text-bg-primary shadow-sm" : "text-text-secondary hover:text-text-primary"
             }`}
           >
-            <Compass className="w-3 h-3" />
-            <span>🛕 Sights</span>
+            <Compass className="w-3 h-3 shrink-0" />
+            <span>Sights</span>
           </button>
 
           {langar && (
             <button
               type="button"
               onClick={() => setActiveTab("langar")}
-              className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 whitespace-nowrap ${
+              className={`px-1 sm:px-2.5 py-1.5 sm:py-1 text-[9px] sm:text-xs font-semibold rounded-lg transition-colors flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 ${
                 activeTab === "langar" ? "bg-emerald-500 text-bg-primary shadow-sm" : "text-emerald-400 hover:text-emerald-300"
               }`}
             >
-              <Utensils className="w-3 h-3" />
-              <span>🍲 Free Langar</span>
+              <Utensils className="w-3 h-3 shrink-0" />
+              <span>Langar</span>
             </button>
           )}
 
           <button
             type="button"
             onClick={() => setActiveTab("hotels")}
-            className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 whitespace-nowrap ${
+            className={`px-1 sm:px-2.5 py-1.5 sm:py-1 text-[9px] sm:text-xs font-semibold rounded-lg transition-colors flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 ${
               activeTab === "hotels" ? "bg-amber-500 text-bg-primary shadow-sm" : "text-text-secondary hover:text-text-primary"
             }`}
           >
-            <Hotel className="w-3 h-3" />
-            <span>🏨 Hotels</span>
+            <Hotel className="w-3 h-3 shrink-0" />
+            <span>Hotels</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab("travel")}
-            className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 whitespace-nowrap ${
+            className={`px-1 sm:px-2.5 py-1.5 sm:py-1 text-[9px] sm:text-xs font-semibold rounded-lg transition-colors flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 ${
               activeTab === "travel" ? "bg-amber-500 text-bg-primary shadow-sm" : "text-text-secondary hover:text-text-primary"
             }`}
           >
-            <Plane className="w-3 h-3" />
-            <span>🚆 Transit</span>
+            <Plane className="w-3 h-3 shrink-0" />
+            <span>Transit</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab("intel")}
-            className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 whitespace-nowrap ${
+            className={`px-1 sm:px-2.5 py-1.5 sm:py-1 text-[9px] sm:text-xs font-semibold rounded-lg transition-colors flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 ${
               activeTab === "intel" ? "bg-amber-500 text-bg-primary shadow-sm" : "text-text-secondary hover:text-text-primary"
             }`}
           >
-            <Info className="w-3 h-3" />
-            <span>💡 Tips</span>
+            <Info className="w-3 h-3 shrink-0" />
+            <span>Tips</span>
           </button>
         </div>
       </div>
 
       {/* Daily Price Benchmark Bar */}
       {ragData?.daily_per_person && (
-        <div className="grid grid-cols-3 gap-2 bg-bg-elevated/50 p-2.5 rounded-xl border border-border-subtle text-xs">
-          <div className="flex items-center gap-2">
-            <Hotel className="w-3.5 h-3.5 text-amber-400" />
-            <div>
-              <span className="text-[10px] text-text-muted block">Stay / Night</span>
-              <span className="font-mono font-semibold text-text-primary">
+        <div className="grid grid-cols-3 gap-1 sm:gap-2 bg-bg-elevated/50 p-2 sm:p-2.5 rounded-xl border border-border-subtle text-[10px] sm:text-xs">
+          <div className="flex items-center gap-1 sm:gap-2 min-w-0">
+            <Hotel className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-400 shrink-0" />
+            <div className="min-w-0">
+              <span className="text-[9px] sm:text-[10px] text-text-muted block truncate">Stay/N</span>
+              <span className="font-mono font-semibold text-text-primary truncate block">
                 {currency} {ragData.daily_per_person.hotel_night.toLocaleString()}
               </span>
             </div>
           </div>
-          <div className="flex items-center gap-2 border-x border-border-subtle/50 px-2">
-            <Utensils className="w-3.5 h-3.5 text-orange-400" />
-            <div>
-              <span className="text-[10px] text-text-muted block">Daily Food</span>
-              <span className="font-mono font-semibold text-text-primary">
+          <div className="flex items-center gap-1 sm:gap-2 border-x border-border-subtle/50 px-1.5 sm:px-2 min-w-0">
+            <Utensils className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-orange-400 shrink-0" />
+            <div className="min-w-0">
+              <span className="text-[9px] sm:text-[10px] text-text-muted block truncate">Food/D</span>
+              <span className="font-mono font-semibold text-text-primary truncate block">
                 {currency} {ragData.daily_per_person.food_daily.toLocaleString()}
               </span>
             </div>
           </div>
-          <div className="flex items-center gap-2 pl-2">
-            <Plane className="w-3.5 h-3.5 text-blue-400" />
-            <div>
-              <span className="text-[10px] text-text-muted block">Daily Transit</span>
-              <span className="font-mono font-semibold text-text-primary">
+          <div className="flex items-center gap-1 sm:gap-2 pl-1 sm:pl-2 min-w-0">
+            <Plane className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-blue-400 shrink-0" />
+            <div className="min-w-0">
+              <span className="text-[9px] sm:text-[10px] text-text-muted block truncate">Transit</span>
+              <span className="font-mono font-semibold text-text-primary truncate block">
                 {currency} {ragData.daily_per_person.transit_daily.toLocaleString()}
               </span>
             </div>
@@ -412,27 +416,28 @@ export const DestinationHighlightsWidget: React.FC<DestinationHighlightsWidgetPr
             )}
 
             {/* Filter Pills + Local Dharamshala Map Link */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1 flex-wrap">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2">
+              <div className="grid grid-cols-4 sm:flex sm:items-center gap-1 w-full sm:w-auto">
                 {(
                   [
-                    { id: "all", label: "All Stays" },
-                    { id: "shraddhalu", label: "🙏 Shraddhalu / Cheapest" },
-                    { id: "mid", label: "🏨 Comfort" },
-                    { id: "luxury", label: "👑 Luxury" },
+                    { id: "all", label: "All Stays", short: "All" },
+                    { id: "shraddhalu", label: "🙏 Shraddhalu / Cheapest", short: "🙏 Budget" },
+                    { id: "mid", label: "🏨 Comfort", short: "🏨 Comfort" },
+                    { id: "luxury", label: "👑 Luxury", short: "👑 Luxury" },
                   ] as const
                 ).map((t) => (
                   <button
                     key={t.id}
                     type="button"
                     onClick={() => setHotelTierFilter(t.id)}
-                    className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold border transition-colors ${
+                    className={`px-1 sm:px-2.5 py-1 rounded-lg text-[9px] sm:text-[10px] font-semibold border transition-colors text-center truncate ${
                       hotelTierFilter === t.id
                         ? "bg-amber-500 text-bg-primary border-amber-400"
                         : "bg-bg-elevated text-text-secondary border-border-subtle hover:text-text-primary"
                     }`}
                   >
-                    {t.label}
+                    <span className="sm:hidden">{t.short}</span>
+                    <span className="hidden sm:inline">{t.label}</span>
                   </button>
                 ))}
               </div>
@@ -577,7 +582,7 @@ export const DestinationHighlightsWidget: React.FC<DestinationHighlightsWidgetPr
           </span>
         </div>
         {ragData?.verification_links && (
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
             {ragData.verification_links.hotels && (
               <a href={ragData.verification_links.hotels} target="_blank" rel="noreferrer" className="text-accent-cyan hover:underline flex items-center gap-0.5">
                 Hotels <ExternalLink className="w-2.5 h-2.5" />

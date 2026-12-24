@@ -62,12 +62,12 @@ const ALL_DESTINATIONS: DestinationItem[] = [
 ];
 
 const CATEGORY_TABS = [
-  { id: "all", label: "All Destinations", icon: "🌍" },
-  { id: "temples", label: "🛕 Sacred Temples", icon: "🛕" },
-  { id: "beach", label: "🏖️ Beach & Islands", icon: "🏖️" },
-  { id: "world", label: "🗼 World Cities", icon: "🗼" },
-  { id: "mountains", label: "⛰️ Mountains", icon: "⛰️" },
-  { id: "culture", label: "🏰 Royal Heritage", icon: "🏰" },
+  { id: "all", label: "All Destinations", short: "🌍 All" },
+  { id: "temples", label: "🛕 Sacred Temples", short: "🛕 Temples" },
+  { id: "beach", label: "🏖️ Beach & Islands", short: "🏖️ Beach" },
+  { id: "world", label: "🗼 World Cities", short: "🗼 World" },
+  { id: "mountains", label: "⛰️ Mountains", short: "⛰️ Hills" },
+  { id: "culture", label: "🏰 Royal Heritage", short: "🏰 Heritage" },
 ];
 
 const VIBE_OPTIONS = [
@@ -248,22 +248,22 @@ export const DestinationPlannerCard: React.FC<DestinationPlannerCardProps> = ({ 
   };
 
   return (
-    <div className={`w-full bg-bg-surface/90 backdrop-blur-md border border-border-subtle hover:border-amber-400/30 transition-all rounded-2xl p-5 md:p-6 shadow-xl ${compact ? "max-w-xl" : "max-w-2xl mx-auto"} space-y-5`}>
+    <div className={`w-full bg-bg-surface/90 backdrop-blur-md border border-border-subtle hover:border-amber-400/30 transition-all rounded-2xl p-3 sm:p-5 md:p-6 shadow-xl ${compact ? "max-w-xl" : "max-w-2xl mx-auto"} space-y-3.5 sm:space-y-5`}>
       {/* Card Header */}
-      <div className="flex items-center justify-between pb-4 border-b border-border-subtle/80">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 via-orange-500 to-accent-cyan flex items-center justify-center text-white shadow-md">
-            <Compass className="w-5 h-5" />
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 sm:pb-4 border-b border-border-subtle/80">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-amber-500 via-orange-500 to-accent-cyan flex items-center justify-center text-white shadow-md shrink-0">
+            <Compass className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
-          <div>
-            <h3 className="text-base font-bold text-text-primary font-display flex items-center gap-2">
-              <span>Destination & Grounded Trip Planner</span>
-              <span className="text-[10px] bg-amber-500/20 text-amber-300 font-mono px-2 py-0.5 rounded-full border border-amber-500/30">
-                RAG Engine Powered
+          <div className="min-w-0">
+            <h3 className="text-sm sm:text-base font-bold text-text-primary font-display flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <span>Destination & Trip Planner</span>
+              <span className="text-[9px] sm:text-[10px] bg-amber-500/20 text-amber-300 font-mono px-1.5 sm:px-2 py-0.5 rounded-full border border-amber-500/30">
+                RAG Powered
               </span>
             </h3>
-            <p className="text-xs text-text-muted">
-              Live place-specific cost calculations for stays, traveling fees, basic food & sightseeing
+            <p className="text-[10px] sm:text-xs text-text-muted">
+              Live place-specific cost calculations for stays, transit, food & sights
             </p>
           </div>
         </div>
@@ -272,7 +272,7 @@ export const DestinationPlannerCard: React.FC<DestinationPlannerCardProps> = ({ 
           type="button"
           onClick={handleDetectLocation}
           disabled={isLocating}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-bg-elevated hover:bg-bg-primary text-text-secondary hover:text-accent-cyan border border-border-subtle text-xs font-medium transition-colors"
+          className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl bg-bg-elevated hover:bg-bg-primary text-text-secondary hover:text-accent-cyan border border-border-subtle text-[10px] sm:text-xs font-medium transition-colors shrink-0"
           title="Detect current location"
         >
           <Navigation className={`w-3.5 h-3.5 ${isLocating ? "animate-spin text-accent-cyan" : "text-accent-teal"}`} />
@@ -315,20 +315,21 @@ export const DestinationPlannerCard: React.FC<DestinationPlannerCardProps> = ({ 
         </div>
       </div>
 
-      {/* Category Tabs Filter */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+      {/* Category Tabs Filter — all 6 options visible at once on mobile */}
+      <div className="grid grid-cols-3 sm:flex sm:flex-wrap sm:items-center gap-1 sm:gap-1.5 pb-1">
         {CATEGORY_TABS.map((tab) => (
           <button
             key={tab.id}
             type="button"
             onClick={() => setActiveCategory(tab.id)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+            className={`px-1.5 sm:px-3 py-1.5 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-semibold transition-all flex items-center justify-center gap-1 truncate ${
               activeCategory === tab.id
                 ? "bg-amber-500/20 text-amber-300 border border-amber-500/50 shadow-sm"
                 : "bg-bg-elevated/60 text-text-secondary hover:text-text-primary border border-border-subtle"
             }`}
           >
-            <span>{tab.label}</span>
+            <span className="sm:hidden truncate">{tab.short}</span>
+            <span className="hidden sm:inline">{tab.label}</span>
           </button>
         ))}
       </div>
@@ -403,28 +404,28 @@ export const DestinationPlannerCard: React.FC<DestinationPlannerCardProps> = ({ 
             </div>
           </div>
 
-          <div className="grid grid-cols-4 gap-1.5 text-center text-xs">
-            <div className="bg-bg-surface/80 p-2 rounded-lg border border-border-subtle/60">
-              <span className="text-[10px] text-text-muted block">🏨 Stay</span>
-              <span className="font-mono font-semibold text-amber-400 text-xs">
+          <div className="grid grid-cols-4 gap-1 sm:gap-1.5 text-center">
+            <div className="bg-bg-surface/80 p-1.5 sm:p-2 rounded-lg border border-border-subtle/60 min-w-0">
+              <span className="text-[9px] sm:text-[10px] text-text-muted block">🏨 Stay</span>
+              <span className="font-mono font-semibold text-amber-400 text-[9px] sm:text-xs block truncate">
                 {currency} {groundedPreview.stay.toLocaleString()}
               </span>
             </div>
-            <div className="bg-bg-surface/80 p-2 rounded-lg border border-border-subtle/60">
-              <span className="text-[10px] text-text-muted block">🚆 Transit</span>
-              <span className="font-mono font-semibold text-blue-400 text-xs">
+            <div className="bg-bg-surface/80 p-1.5 sm:p-2 rounded-lg border border-border-subtle/60 min-w-0">
+              <span className="text-[9px] sm:text-[10px] text-text-muted block">🚆 Transit</span>
+              <span className="font-mono font-semibold text-blue-400 text-[9px] sm:text-xs block truncate">
                 {currency} {groundedPreview.transit.toLocaleString()}
               </span>
             </div>
-            <div className="bg-bg-surface/80 p-2 rounded-lg border border-border-subtle/60">
-              <span className="text-[10px] text-text-muted block">🍲 Food</span>
-              <span className="font-mono font-semibold text-orange-400 text-xs">
+            <div className="bg-bg-surface/80 p-1.5 sm:p-2 rounded-lg border border-border-subtle/60 min-w-0">
+              <span className="text-[9px] sm:text-[10px] text-text-muted block">🍲 Food</span>
+              <span className="font-mono font-semibold text-orange-400 text-[9px] sm:text-xs block truncate">
                 {currency} {groundedPreview.food.toLocaleString()}
               </span>
             </div>
-            <div className="bg-bg-surface/80 p-2 rounded-lg border border-border-subtle/60">
-              <span className="text-[10px] text-text-muted block">🎟️ Activities</span>
-              <span className="font-mono font-semibold text-emerald-400 text-xs">
+            <div className="bg-bg-surface/80 p-1.5 sm:p-2 rounded-lg border border-border-subtle/60 min-w-0">
+              <span className="text-[9px] sm:text-[10px] text-text-muted block">🎟️ Sights</span>
+              <span className="font-mono font-semibold text-emerald-400 text-[9px] sm:text-xs block truncate">
                 {currency} {groundedPreview.activities.toLocaleString()}
               </span>
             </div>
@@ -440,13 +441,13 @@ export const DestinationPlannerCard: React.FC<DestinationPlannerCardProps> = ({ 
             <Calendar className="w-3.5 h-3.5 text-accent-gold" />
             <span>Trip Duration</span>
           </label>
-          <div className="grid grid-cols-4 gap-1.5">
+          <div className="grid grid-cols-4 gap-1 sm:gap-1.5">
             {[2, 3, 5, 7].map((days) => (
               <button
                 key={days}
                 type="button"
                 onClick={() => setDurationDays(days)}
-                className={`py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                className={`py-1.5 rounded-lg text-[10px] sm:text-xs font-semibold border transition-colors ${
                   durationDays === days
                     ? "bg-accent-gold/20 text-accent-gold border-accent-gold/60"
                     : "bg-bg-surface text-text-secondary border-border-subtle hover:text-text-primary"

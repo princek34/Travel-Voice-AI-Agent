@@ -120,43 +120,57 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Export Visual Trip Card & PDF">
       <div className="space-y-4">
-        {/* Format Selector */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <Button
-              size="sm"
-              variant={exportFormat === "pdf" ? "primary" : "secondary"}
+        {/* Format Selector — all options fit cleanly in one screen width on mobile */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="grid grid-cols-3 sm:flex items-center gap-1.5 w-full sm:w-auto">
+            <button
+              type="button"
               onClick={() => setExportFormat("pdf")}
-              icon={<LayoutGrid className="w-3.5 h-3.5" />}
+              className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-lg font-medium px-1.5 sm:px-2.5 py-1.5 sm:py-1 text-[10px] sm:text-xs whitespace-nowrap transition-all ${
+                exportFormat === "pdf"
+                  ? "bg-accent-teal text-text-primary shadow-sm"
+                  : "bg-bg-elevated text-text-primary border border-border-subtle hover:border-border-active/50"
+              }`}
             >
-              Visual PDF Card
-            </Button>
-            <Button
-              size="sm"
-              variant={exportFormat === "markdown" ? "primary" : "secondary"}
+              <LayoutGrid className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+              <span className="sm:hidden">PDF Card</span>
+              <span className="hidden sm:inline">Visual PDF Card</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setExportFormat("markdown")}
-              icon={<FileText className="w-3.5 h-3.5" />}
+              className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-lg font-medium px-1.5 sm:px-2.5 py-1.5 sm:py-1 text-[10px] sm:text-xs whitespace-nowrap transition-all ${
+                exportFormat === "markdown"
+                  ? "bg-accent-teal text-text-primary shadow-sm"
+                  : "bg-bg-elevated text-text-primary border border-border-subtle hover:border-border-active/50"
+              }`}
             >
-              Markdown
-            </Button>
-            <Button
-              size="sm"
-              variant={exportFormat === "json" ? "primary" : "secondary"}
+              <FileText className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+              <span>Markdown</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setExportFormat("json")}
-              icon={<Code className="w-3.5 h-3.5" />}
+              className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-lg font-medium px-1.5 sm:px-2.5 py-1.5 sm:py-1 text-[10px] sm:text-xs whitespace-nowrap transition-all ${
+                exportFormat === "json"
+                  ? "bg-accent-teal text-text-primary shadow-sm"
+                  : "bg-bg-elevated text-text-primary border border-border-subtle hover:border-border-active/50"
+              }`}
             >
-              JSON
-            </Button>
+              <Code className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+              <span>JSON</span>
+            </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
             {exportFormat === "pdf" ? (
               <>
                 <Button
                   size="sm"
                   variant="outline"
                   onClick={() => downloadTripCardHtml(itinerary, cardNotes)}
-                  icon={<Download className="w-3.5 h-3.5" />}
+                  className="text-[10px] sm:text-xs px-2 sm:px-3 justify-center whitespace-nowrap"
+                  icon={<Download className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />}
                 >
                   HTML Card
                 </Button>
@@ -164,7 +178,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   size="sm"
                   variant="primary"
                   onClick={handleSavePdf}
-                  icon={<Printer className="w-3.5 h-3.5" />}
+                  className="text-[10px] sm:text-xs px-2 sm:px-3 justify-center whitespace-nowrap"
+                  icon={<Printer className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />}
                 >
                   Save as PDF
                 </Button>
@@ -175,11 +190,18 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   size="sm"
                   variant="outline"
                   onClick={handleCopy}
-                  icon={copied ? <Check className="w-3.5 h-3.5 text-state-success" /> : <Copy className="w-3.5 h-3.5" />}
+                  className="text-[10px] sm:text-xs px-2 sm:px-3 justify-center whitespace-nowrap"
+                  icon={copied ? <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-state-success shrink-0" /> : <Copy className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />}
                 >
                   {copied ? "Copied!" : "Copy"}
                 </Button>
-                <Button size="sm" variant="primary" onClick={handleDownload} icon={<Download className="w-3.5 h-3.5" />}>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={handleDownload}
+                  className="text-[10px] sm:text-xs px-2 sm:px-3 justify-center whitespace-nowrap"
+                  icon={<Download className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />}
+                >
                   Download
                 </Button>
               </>
