@@ -4,11 +4,38 @@ import asyncio
 import json
 import re
 import time
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 import httpx
 
 from backend.app.core.config import settings
 from backend.app.core.logging import logger
+
+_DISK_CACHE_PATH = Path(__file__).resolve().parents[3] / ".cache" / "verified_place_images.json"
+_DISK_CACHE_LOADED = False
+
+# Iconic landmarks belonging strictly to specific cities — NEVER allow them to leak into another city's results!
+_EXCLUSIVE_LANDMARK_GUARDS: Dict[str, tuple[str, ...]] = {
+    "taj mahal": ("agra", "taj mahal", "taj"),
+    "india gate": ("delhi", "new delhi", "india gate"),
+    "qutub minar": ("delhi", "new delhi", "qutub"),
+    "red fort": ("delhi", "new delhi", "red fort", "lal qila"),
+    "hawa mahal": ("jaipur", "hawa mahal"),
+    "golden temple": ("amritsar", "harmandir", "golden temple"),
+    "eiffel tower": ("paris", "eiffel"),
+    "colosseum": ("rome", "colosseum"),
+    "burj khalifa": ("dubai", "burj khalifa"),
+    "statue of liberty": ("new york", "nyc", "liberty"),
+}
+
+
+def _passes_cross_city_guard(title: str, image_url: str, raw_query: str, raw_dest: str) -> bool:
+    ctx = f"{raw_query} {raw_dest}".lower()
+    hay = f"{title} {image_url}".lower().replace("_", " ").replace("-", " ")
+    for landmark, allowed_tokens in _EXCLUSIVE_LANDMARK_GUARDS.items():
+        if landmark in hay and not any(tok in ctx for tok in allowed_tokens):
+            return False
+    return True
 
 
 def _is_key_set(val: Optional[str]) -> bool:
@@ -92,12 +119,50 @@ _IMAGE_CACHE_TTL_SEC = 6 * 3600
 _IMAGE_CACHE_MAX_SIZE = 500
 
 
+def _load_disk_cache() -> None:
+    global _DISK_CACHE_LOADED
+    if _DISK_CACHE_LOADED:
+        return
+    _DISK_CACHE_LOADED = True
+    try:
+        if _DISK_CACHE_PATH.exists():
+            data = json.loads(_DISK_CACHE_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                now = time.time()
+                for k, v in (data.get("images") or {}).items():
+                    if isinstance(v, dict) and v.get("image_url") and _is_valid_photo_url(v.get("image_url")):
+                        _IMAGE_CACHE[k] = (now, v)
+                for k, v in (data.get("famous") or {}).items():
+                    if isinstance(v, list) and v:
+                        _FAMOUS_PLACES_CACHE[k] = (now, v)
+    except Exception as exc:
+        logger.debug(f"Could not load persistent image cache: {exc}")
+
+
+def _save_disk_cache() -> None:
+    try:
+        _DISK_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "images": {k: v[1] for k, v in list(_IMAGE_CACHE.items())[-_IMAGE_CACHE_MAX_SIZE:]},
+            "famous": {k: v[1] for k, v in list(_FAMOUS_PLACES_CACHE.items())[-200:]},
+        }
+        _DISK_CACHE_PATH.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    except Exception as exc:
+        logger.debug(f"Could not save persistent image cache: {exc}")
+
+
 def clear_image_cache() -> None:
     _IMAGE_CACHE.clear()
     _FAMOUS_PLACES_CACHE.clear()
+    try:
+        if _DISK_CACHE_PATH.exists():
+            _DISK_CACHE_PATH.unlink()
+    except Exception:
+        pass
 
 
 def _cache_get(key: str) -> Optional[Dict[str, Any]]:
+    _load_disk_cache()
     item = _IMAGE_CACHE.get(key)
     if not item:
         return None
@@ -110,10 +175,10 @@ def _cache_get(key: str) -> Optional[Dict[str, Any]]:
 
 def _cache_set(key: str, val: Dict[str, Any]) -> None:
     if len(_IMAGE_CACHE) >= _IMAGE_CACHE_MAX_SIZE:
-        # Evict oldest entry
         oldest_key = min(_IMAGE_CACHE.items(), key=lambda kv: kv[1][0])[0]
         _IMAGE_CACHE.pop(oldest_key, None)
     _IMAGE_CACHE[key] = (time.time(), val)
+    _save_disk_cache()
 
 
 def _is_valid_photo_url(url: Optional[str]) -> bool:
@@ -235,8 +300,11 @@ async def _fetch_wiki_exact_title(
     client: httpx.AsyncClient,
     title_query: str,
     headers: Dict[str, str],
+    raw_query: str = "",
+    raw_dest: str = "",
 ) -> Optional[Dict[str, Any]]:
-    """Fetches the canonical Wikipedia article hero photo directly (avoids random search hits)."""
+    """Fetches the canonical HD (1280px) Wikipedia article hero photo via Action API, then REST Summary fallback."""
+    # 1. Action API first so we get crisp 1280px thumbnails (instead of REST Summary's 330px)
     resp = await client.get(
         "https://en.wikipedia.org/w/api.php",
         params={
@@ -254,26 +322,53 @@ async def _fetch_wiki_exact_title(
         },
         headers=headers,
     )
-    if resp.status_code != 200:
-        return None
-    pages = list((resp.json().get("query") or {}).get("pages", {}).values())
-    for page in pages:
-        if page.get("missing") is not None:
-            continue
-        title = str(page.get("title", ""))
-        if _is_noisy_wiki_title(title):
-            continue
-        thumb = (page.get("thumbnail") or {}).get("source") or (page.get("original") or {}).get("source")
-        if not _is_valid_photo_url(thumb):
-            continue
-        page_url = page.get("fullurl") or f"https://en.wikipedia.org/wiki/{title.replace(' ', '_')}"
-        return {
-            "title": title,
-            "image_url": thumb,
-            "description": str(page.get("extract", "")),
-            "source_url": page_url,
-            "attribution": f"Wikimedia Commons / Wikipedia ({title})",
-        }
+    if resp.status_code == 200:
+        pages = list((resp.json().get("query") or {}).get("pages", {}).values())
+        for page in pages:
+            if page.get("missing") is not None:
+                continue
+            title = str(page.get("title", ""))
+            if _is_noisy_wiki_title(title):
+                continue
+            thumb = (page.get("thumbnail") or {}).get("source") or (page.get("original") or {}).get("source")
+            if not _is_valid_photo_url(thumb):
+                continue
+            if not _passes_cross_city_guard(title, thumb, raw_query or title_query, raw_dest):
+                continue
+            page_url = page.get("fullurl") or f"https://en.wikipedia.org/wiki/{title.replace(' ', '_')}"
+            return {
+                "title": title,
+                "image_url": thumb,
+                "description": str(page.get("extract", "")),
+                "source_url": page_url,
+                "attribution": f"Wikimedia Commons / Wikipedia ({title})",
+            }
+
+    # 2. REST Summary fallback (use originalimage when larger than small thumbnail)
+    try:
+        rest_url = f"https://en.wikipedia.org/api/rest_v1/page/summary/{title_query.strip().replace(' ', '_')}"
+        r_rest = await client.get(rest_url, headers=headers, follow_redirects=True)
+        if r_rest.status_code == 200:
+            data = r_rest.json()
+            if data.get("type") not in ("disambiguation", "no-extract"):
+                title = str(data.get("title", ""))
+                thumb = (data.get("originalimage") or {}).get("source") or (data.get("thumbnail") or {}).get("source")
+                if (
+                    title
+                    and not _is_noisy_wiki_title(title)
+                    and _is_valid_photo_url(thumb)
+                    and _passes_cross_city_guard(title, thumb, raw_query or title_query, raw_dest)
+                ):
+                    page_url = ((data.get("content_urls") or {}).get("desktop") or {}).get("page") or f"https://en.wikipedia.org/wiki/{title.replace(' ', '_')}"
+                    return {
+                        "title": title,
+                        "image_url": thumb,
+                        "description": str(data.get("extract", ""))[:240],
+                        "source_url": page_url,
+                        "attribution": f"Wikimedia Commons / Wikipedia ({title})",
+                    }
+    except Exception:
+        pass
     return None
 
 
@@ -294,7 +389,7 @@ async def _fetch_wikimedia(
     if cleaned and cleaned.lower() != raw_query.lower():
         exact_titles.append(cleaned)
     for t_cand in exact_titles:
-        exact = await _fetch_wiki_exact_title(client, t_cand, headers)
+        exact = await _fetch_wiki_exact_title(client, t_cand, headers, raw_query=raw_query, raw_dest=raw_dest)
         if exact:
             return {
                 "query": raw_query,
@@ -308,7 +403,7 @@ async def _fetch_wikimedia(
                 "top_sights": [exact],
             }
 
-    # 2. Fallback relevance-filtered Wikipedia search
+    # 2. Fallback relevance-filtered Wikipedia search (with strict cross-city monument guard!)
     for search_term in unique_candidates:
         params = {
             "action": "query",
@@ -355,6 +450,8 @@ async def _fetch_wikimedia(
 
             thumb = page.get("thumbnail", {}).get("source") or page.get("original", {}).get("source")
             if not _is_valid_photo_url(thumb):
+                continue
+            if not _passes_cross_city_guard(title, thumb, raw_query, raw_dest):
                 continue
 
             page_url = page.get("fullurl") or f"https://en.wikipedia.org/wiki/{title.replace(' ', '_')}"
@@ -557,6 +654,7 @@ async def resolve_famous_places(destination: str, max_items: int = 6) -> List[Di
         return []
 
     cache_key = clean_dest.lower()
+    _load_disk_cache()
     cached = _FAMOUS_PLACES_CACHE.get(cache_key)
     if cached and (time.time() - cached[0]) < _IMAGE_CACHE_TTL_SEC:
         return cached[1]
@@ -654,6 +752,7 @@ async def resolve_famous_places(destination: str, max_items: int = 6) -> List[Di
             oldest = min(_FAMOUS_PLACES_CACHE.items(), key=lambda kv: kv[1][0])[0]
             _FAMOUS_PLACES_CACHE.pop(oldest, None)
         _FAMOUS_PLACES_CACHE[cache_key] = (time.time(), landmarks)
+        _save_disk_cache()
 
     return landmarks
 

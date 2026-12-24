@@ -199,3 +199,17 @@ async def test_jaisalmer_stay_tiers_include_shraddhalu_cheapest_and_luxury(monke
     assert "shraddhalu_pilgrim" in tiers
     assert "luxury" in tiers
     assert "dharamshala" in res["stay_overview"]["local_shraddhalu_search_url"].lower()
+
+
+def test_cross_city_guard_blocks_taj_mahal_for_jaisalmer_and_fuzzy_matches_typo():
+    from backend.app.agents.intent import IntentClassifier
+    from backend.app.services.image_service import _passes_cross_city_guard
+
+    assert _passes_cross_city_guard("Taj Mahal", "https://upload.wikimedia.org/Taj_Mahal.jpg", "Jaisalmer", "Jaisalmer") is False
+    assert _passes_cross_city_guard("India Gate", "https://upload.wikimedia.org/India_Gate.jpg", "Jaisalmer", "Jaisalmer") is False
+    assert _passes_cross_city_guard("Jaisalmer Fort", "https://upload.wikimedia.org/Jaisalmer_Fort.jpg", "Jaisalmer", "Jaisalmer") is True
+    assert _passes_cross_city_guard("Taj Mahal", "https://upload.wikimedia.org/Taj_Mahal.jpg", "Agra", "Agra") is True
+
+    typo_res = IntentClassifier.parse_fast_rules("Plan a trip to jasilemern rajsthan")
+    assert typo_res is not None
+    assert typo_res.entities.destination == "Jaisalmer"

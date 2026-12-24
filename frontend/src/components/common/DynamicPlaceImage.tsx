@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { fetchDynamicPlacePhoto } from "../../utils/dynamicImageService";
-import { getActivityPhotoInfo, getDestinationPhotoInfo } from "../../utils/destinationImages";
+import { makeNeutralPlaceholder } from "../../utils/destinationImages";
 
 interface DynamicPlaceImageProps {
   query: string;
@@ -23,60 +23,71 @@ export const DynamicPlaceImage: React.FC<DynamicPlaceImageProps> = ({
   attribution,
   onClick,
 }) => {
-  const getInitialFallback = () =>
-    preferredSrc ||
-    getActivityPhotoInfo(query, destination, fallbackCategory) ||
-    getDestinationPhotoInfo(destination || query).image;
+  const neutralFallback = makeNeutralPlaceholder(query || destination || alt, fallbackCategory || "city");
 
-  const [imageUrl, setImageUrl] = useState<string>(getInitialFallback);
+  const [imageUrl, setImageUrl] = useState<string>(preferredSrc || neutralFallback);
+  const [isLoading, setIsLoading] = useState<boolean>(!preferredSrc);
   const [isLoaded, setIsLoaded] = useState<boolean>(false);
   const triedFallbackRef = useRef<boolean>(false);
 
   useEffect(() => {
     let isMounted = true;
     triedFallbackRef.current = false;
-    const immediateFallback = getInitialFallback();
 
-    setImageUrl(immediateFallback);
-    setIsLoaded(false);
-
-    // Only skip live lookup when the caller passed an already-verified backend image URL
-    if (preferredSrc) {
+    if (preferredSrc && preferredSrc.startsWith("http")) {
+      setImageUrl(preferredSrc);
+      setIsLoading(false);
+      setIsLoaded(false);
       return () => {
         isMounted = false;
       };
     }
 
-    fetchDynamicPlacePhoto(query, destination, fallbackCategory).then((fetchedUrl) => {
-      if (isMounted && fetchedUrl) {
-        setImageUrl(fetchedUrl);
-      }
-    });
+    setImageUrl(neutralFallback);
+    setIsLoading(true);
+    setIsLoaded(false);
+
+    fetchDynamicPlacePhoto(query, destination, fallbackCategory)
+      .then((fetchedUrl) => {
+        if (!isMounted) return;
+        if (fetchedUrl) {
+          setImageUrl(fetchedUrl);
+        } else {
+          setImageUrl(neutralFallback);
+        }
+      })
+      .finally(() => {
+        if (isMounted) setIsLoading(false);
+      });
 
     return () => {
       isMounted = false;
     };
-  }, [query, destination, fallbackCategory, preferredSrc]);
+  }, [query, destination, fallbackCategory, preferredSrc, neutralFallback]);
+
+  const isNeutral = imageUrl.startsWith("data:image/svg+xml");
 
   return (
     <div
-      className={`relative overflow-hidden ${onClick ? "cursor-pointer" : ""}`}
+      className={`relative overflow-hidden bg-bg-elevated ${onClick ? "cursor-pointer" : ""}`}
       title={attribution || alt}
       onClick={onClick}
     >
+      {isLoading && isNeutral && (
+        <div className="absolute inset-0 bg-gradient-to-r from-bg-elevated via-bg-surface to-bg-elevated animate-pulse z-0" />
+      )}
       <img
         src={imageUrl}
         alt={alt}
-        className={`${className} transition-all duration-500 ${isLoaded ? "opacity-100 scale-100" : "opacity-90 scale-95"}`}
+        className={`${className} transition-opacity duration-500 ${isLoaded || isNeutral ? "opacity-100" : "opacity-0"}`}
         loading="lazy"
         onLoad={() => setIsLoaded(true)}
         onError={() => {
           if (triedFallbackRef.current) return;
           triedFallbackRef.current = true;
-          const fallback = getDestinationPhotoInfo(destination || query).image;
-          if (imageUrl !== fallback) {
-            setImageUrl(fallback);
-          }
+          setImageUrl(neutralFallback);
+          setIsLoading(false);
+          setIsLoaded(true);
         }}
       />
     </div>

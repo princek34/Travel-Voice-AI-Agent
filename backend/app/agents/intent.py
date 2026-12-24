@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import difflib
 from enum import Enum
 import re
 from typing import Any, Dict, List, Optional
@@ -188,13 +189,35 @@ class IntentClassifier:
         if origin_match:
             entities.origin = origin_match.group(1).strip()
 
-        # Check modification & currency flags before running generic fallback destination regex
+        # Check modification & currency flags before running generic fallback or fuzzy destination matching
         is_currency_query = any(w in tl for w in ["currency", "exchange rate", "convert", "conversion", "usd to eur", "inr to usd"])
         day_mod_match = re.search(r"\b(?:make|change|update|swap|remove|delete|drop|skip|add|replace|move)\b.*?\bday\s*(\d+)\b", tl) or re.search(r"\bday\s*(\d+)\b.*?\b(?:make|change|update|swap|remove|delete|drop|skip|add|replace|move)\b", tl)
         has_mod_keyword = any(w in tl for w in ["less hectic", "more relaxed", "replace afternoon", "swap dinner", "swap lunch", "swap morning", "tea ceremony", "cooking class"]) or (
             any(w in tl for w in ["swap", "replace", "change", "modify", "remove", "delete", "drop", "skip", "add"]) and any(s in tl for s in ["morning", "afternoon", "evening", "lunch", "dinner", "breakfast", "day "])
         )
         is_mod_query = bool(day_mod_match or has_mod_keyword)
+
+        # Typo-tolerant destination match (e.g. "jasilemern" / "jaislmer" -> "Jaisalmer")
+        if not entities.destination and not is_currency_query and not is_mod_query:
+            city_map = {c.lower(): c for c in KNOWN_DESTINATIONS}
+            city_keys = list(city_map.keys())
+            skip_words = {
+                "about", "where", "which", "there", "their", "hotel", "hotels", "flight", "flights",
+                "weather", "budget", "under", "cheap", "luxury", "places", "tourist", "guide", "please",
+                "morning", "evening", "afternoon", "dinner", "lunch", "breakfast", "nights", "travel",
+                "trip", "visit", "explore", "india", "rajasthan", "bihar", "kerala", "punjab", "uttar",
+                "pradesh", "maharashtra", "temple", "mandir", "dharamshala", "langar", "prasad", "family",
+                "parents", "couple", "friends", "currency", "convert", "rupees", "dollars", "euros", "pounds",
+                "matcha", "ceremony",
+            }
+            for token in re.findall(r"[a-z]{5,}", tl):
+                if token in skip_words:
+                    continue
+                cutoff = 0.72 if len(token) >= 7 else 0.82
+                match = difflib.get_close_matches(token, city_keys, n=1, cutoff=cutoff)
+                if match:
+                    entities.destination = city_map[match[0]]
+                    break
 
         # 6. Ultra-robust Fallback destination extraction for ANY city/location in the world
         currency_tokens = {"usd", "eur", "gbp", "inr", "jpy", "cad", "aud", "chf", "sgd", "aed", "thb", "idr", "dollars", "euros", "pounds", "rupees", "yen"}

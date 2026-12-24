@@ -74,6 +74,7 @@ desktop.ini
 *.sqlite3
 *.db
 dump.rdb
+.cache/
 
 # Logs
 logs/
