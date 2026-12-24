@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Send, Square } from "lucide-react";
 import { MicButton } from "../voice/MicButton";
 import { LiveTranscriptBubble } from "../voice/LiveTranscriptBubble";
@@ -15,7 +15,7 @@ export const ChatInput: React.FC = () => {
   const [inputText, setInputText] = useState("");
   const abortRef = useRef<AbortController | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const { voiceState, setVoiceState } = useVoiceStore();
+  const { voiceState, speechLang, setVoiceState, cycleSpeechLang } = useVoiceStore();
   const {
     addMessage,
     conversationId,
@@ -36,16 +36,17 @@ export const ChatInput: React.FC = () => {
 
   const busy = isThinking || isStreaming;
 
-  // Setup Voice Recorder hook with instant barge-in
+  const handleSendMessageRef = useRef<(textToSend: string, isVoiceTurn?: boolean) => void>(() => {});
+  const handleMicToggleRef = useRef<() => void>(() => {});
+
+  // Setup Voice Recorder hook (never call cancelSpeech/voice_interrupt inside onstart to avoid racing LISTENING -> IDLE)
   const { startListening, stopListening } = useVoiceRecorder({
     onSpeechStart: () => {
-      cancelSpeech();
-      wsClient.sendVoiceInterrupt();
       wsClient.sendVoiceStart();
     },
     onTranscriptComplete: (finalTranscript) => {
       if (!finalTranscript.trim()) return;
-      handleSendMessage(finalTranscript, true);
+      handleSendMessageRef.current(finalTranscript, true);
     },
   });
 
@@ -203,6 +204,7 @@ export const ChatInput: React.FC = () => {
   };
 
   const handleMicToggle = () => {
+    if (busy) return;
     if (voiceState === "SPEAKING") {
       cancelSpeech();
       wsClient.sendVoiceInterrupt();
@@ -213,10 +215,19 @@ export const ChatInput: React.FC = () => {
     if (voiceState === "LISTENING") {
       stopListening();
     } else {
-      cancelSpeech();
       startListening();
     }
   };
+
+  handleSendMessageRef.current = handleSendMessage;
+  handleMicToggleRef.current = handleMicToggle;
+
+  // Allow tapping the OrbVisualizer in MainLayout to trigger voice input too
+  useEffect(() => {
+    const onToggleMic = () => handleMicToggleRef.current();
+    window.addEventListener("voyager:toggle-mic", onToggleMic);
+    return () => window.removeEventListener("voyager:toggle-mic", onToggleMic);
+  }, []);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -237,8 +248,18 @@ export const ChatInput: React.FC = () => {
       <LiveTranscriptBubble />
 
       <div className="flex items-end gap-2 max-w-4xl mx-auto">
-        {/* Interactive Mic / Barge-in Button */}
-        <MicButton onToggle={handleMicToggle} disabled={busy} />
+        {/* Interactive Mic / Barge-in Button + compact 1-tap speech language switch */}
+        <div className="flex flex-col items-center gap-0.5 shrink-0">
+          <MicButton onToggle={handleMicToggle} disabled={busy} />
+          <button
+            type="button"
+            onClick={cycleSpeechLang}
+            className="text-[8px] font-mono font-semibold text-text-muted hover:text-accent-cyan px-1 py-0.5 rounded bg-bg-elevated/80 border border-border-subtle/70 leading-none transition-colors"
+            title="Switch voice language (EN-IN / Hindi / EN-US)"
+          >
+            {speechLang === "hi-IN" ? "हिंदी" : speechLang}
+          </button>
+        </div>
 
         {/* Multi-line Auto-expanding Text Input (ChatGPT / Gemini feel) */}
         <div className="relative flex-1">

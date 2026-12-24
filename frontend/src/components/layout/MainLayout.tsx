@@ -74,7 +74,10 @@ export const MainLayout: React.FC = () => {
           >
             {/* Ambient Voice Orb Top Visualizer (compact on mobile so chat gets max space) */}
             <div className="py-2 px-4 md:py-4 md:px-6 border-b border-border-subtle/60 bg-gradient-to-b from-bg-surface/50 to-transparent flex items-center justify-center shrink-0">
-              <OrbVisualizer size="sm" />
+              <OrbVisualizer
+                size="sm"
+                onClick={() => window.dispatchEvent(new Event("voyager:toggle-mic"))}
+              />
             </div>
 
             {/* Chat Stream History */}

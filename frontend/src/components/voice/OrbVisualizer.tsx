@@ -11,7 +11,7 @@ export const OrbVisualizer: React.FC<OrbVisualizerProps> = ({
   size = "md",
   onClick,
 }) => {
-  const { voiceState, audioVolume } = useVoiceStore();
+  const { voiceState, audioVolume, errorMessage } = useVoiceStore();
 
   const sizeClasses = {
     sm: "w-16 h-16",
@@ -51,7 +51,7 @@ export const OrbVisualizer: React.FC<OrbVisualizerProps> = ({
           border: "border-state-error",
           bg: "from-red-950/60 to-bg-surface",
           icon: <AlertCircle className="w-8 h-8 text-state-error" />,
-          statusText: "Voice Error - Tap to retry",
+          statusText: errorMessage || "Voice Error - Tap to retry",
         };
       case "IDLE":
       default:
@@ -106,9 +106,9 @@ export const OrbVisualizer: React.FC<OrbVisualizerProps> = ({
       </div>
 
       {/* Voice Status Pill */}
-      <div className="text-xs font-mono text-text-muted flex items-center gap-1.5">
+      <div className="text-[11px] sm:text-xs font-mono text-text-muted flex items-center gap-1.5 max-w-[92vw] sm:max-w-xs text-center">
         <span
-          className={`w-2 h-2 rounded-full ${
+          className={`w-2 h-2 rounded-full shrink-0 ${
             voiceState === "LISTENING"
               ? "bg-accent-cyan animate-ping"
               : voiceState === "PROCESSING"
@@ -120,7 +120,7 @@ export const OrbVisualizer: React.FC<OrbVisualizerProps> = ({
               : "bg-text-muted/50"
           }`}
         />
-        <span>{current.statusText}</span>
+        <span className="truncate">{current.statusText}</span>
       </div>
     </div>
   );

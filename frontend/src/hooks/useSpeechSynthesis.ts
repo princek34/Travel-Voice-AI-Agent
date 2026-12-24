@@ -69,16 +69,25 @@ export function useSpeechSynthesis() {
 
         const currentVoices = cachedVoices.length > 0 ? cachedVoices : window.speechSynthesis.getVoices();
 
-        // Select natural English voice if available (e.g. Google, Samantha, Daniel, Natural)
-        const preferred = currentVoices.find(
-          (v) =>
-            v.lang.startsWith("en") &&
-            (v.name.includes("Natural") ||
-              v.name.includes("Google") ||
-              v.name.includes("Samantha") ||
-              v.name.includes("Daniel") ||
-              v.name.includes("Premium"))
-        ) || currentVoices.find((v) => v.lang.startsWith("en")) || currentVoices[0];
+        // Select voice matching the chosen speech language (e.g. hi-IN, en-IN, en-US)
+        const targetLang = (useVoiceStore.getState().speechLang || "en-IN").toLowerCase();
+        const langPrefix = targetLang.split("-")[0];
+        utterance.lang = useVoiceStore.getState().speechLang || "en-IN";
+
+        const preferred =
+          currentVoices.find(
+            (v) =>
+              v.lang.toLowerCase() === targetLang &&
+              (v.name.includes("Natural") || v.name.includes("Google") || v.name.includes("Premium"))
+          ) ||
+          currentVoices.find((v) => v.lang.toLowerCase() === targetLang) ||
+          currentVoices.find(
+            (v) =>
+              v.lang.toLowerCase().startsWith(langPrefix) &&
+              (v.name.includes("Natural") || v.name.includes("Google") || v.name.includes("Samantha"))
+          ) ||
+          currentVoices.find((v) => v.lang.toLowerCase().startsWith("en")) ||
+          currentVoices[0];
 
         if (preferred) {
           utterance.voice = preferred;
