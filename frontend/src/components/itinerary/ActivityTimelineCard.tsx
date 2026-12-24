@@ -57,6 +57,8 @@ export const ActivityTimelineCard: React.FC<ActivityTimelineCardProps> = ({
             query={activity.title}
             destination={destination}
             fallbackCategory={activity.category}
+            preferredSrc={activity.image_verified && activity.image_url ? activity.image_url : undefined}
+            attribution={activity.image_attribution}
             alt={activity.title}
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
           />

@@ -9,6 +9,7 @@ interface DynamicPlaceImageProps {
   className?: string;
   fallbackCategory?: string;
   preferredSrc?: string;
+  attribution?: string;
   onClick?: () => void;
 }
 
@@ -19,6 +20,7 @@ export const DynamicPlaceImage: React.FC<DynamicPlaceImageProps> = ({
   className = "w-full h-full object-cover",
   fallbackCategory = "",
   preferredSrc,
+  attribution,
   onClick,
 }) => {
   const getInitialFallback = () =>
@@ -38,6 +40,7 @@ export const DynamicPlaceImage: React.FC<DynamicPlaceImageProps> = ({
     setImageUrl(immediateFallback);
     setIsLoaded(false);
 
+    // Only skip live lookup when the caller passed an already-verified backend image URL
     if (preferredSrc) {
       return () => {
         isMounted = false;
@@ -56,7 +59,11 @@ export const DynamicPlaceImage: React.FC<DynamicPlaceImageProps> = ({
   }, [query, destination, fallbackCategory, preferredSrc]);
 
   return (
-    <div className={`relative overflow-hidden ${onClick ? "cursor-pointer" : ""}`} onClick={onClick}>
+    <div
+      className={`relative overflow-hidden ${onClick ? "cursor-pointer" : ""}`}
+      title={attribution || alt}
+      onClick={onClick}
+    >
       <img
         src={imageUrl}
         alt={alt}

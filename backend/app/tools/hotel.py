@@ -3,10 +3,14 @@ from __future__ import annotations
 from typing import Any, ClassVar, List, Optional
 from pydantic import BaseModel, Field
 
+import asyncio
+from urllib.parse import quote_plus
 from backend.app.tools.base import BaseTool
 from backend.app.tools.providers.base import BaseTravelProvider
+from backend.app.tools.providers.live import build_verification_meta
 from backend.app.tools.providers.mock import MockTravelProvider
 from backend.app.agents.rag import DestinationKnowledgeEngine, EXCHANGE_RATES
+from backend.app.services.image_service import resolve_place_image
 
 
 class HotelSearchInput(BaseModel):
@@ -35,7 +39,7 @@ class HotelSearchTool(BaseTool[HotelSearchInput, dict]):
         "by price per night, guest rating, location, and amenities."
     )
     input_model: ClassVar[type[BaseModel]] = HotelSearchInput
-    timeout_seconds: ClassVar[float] = 4.0
+    timeout_seconds: ClassVar[float] = 6.0
 
     def __init__(self, provider: Optional[BaseTravelProvider] = None) -> None:
         self.provider = provider or MockTravelProvider()
@@ -54,7 +58,7 @@ class HotelSearchTool(BaseTool[HotelSearchInput, dict]):
             "https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=600&auto=format&fit=crop&q=80",
         ]
 
-        hotel_list = []
+        candidates = []
         for idx, h in enumerate(grounded.recommended_accommodations):
             price_usd = float(h.get("price_per_night_usd", 70.0))
             price_converted = round(price_usd * rate, 2)
@@ -64,11 +68,31 @@ class HotelSearchTool(BaseTool[HotelSearchInput, dict]):
                 continue
             if input_data.max_price_per_night and price_converted > input_data.max_price_per_night:
                 continue
+            candidates.append((idx, h, price_converted, rating))
 
+        # Resolve hotel images concurrently instead of sequentially
+        img_results = await asyncio.gather(
+            *(
+                resolve_place_image(
+                    h.get("name", f"Boutique {input_data.city.title()} Stay"),
+                    destination=grounded.name,
+                    timeout_seconds=2.0,
+                )
+                for _, h, _, _ in candidates
+            ),
+            return_exceptions=True,
+        )
+
+        hotel_list = []
+        for (idx, h, price_converted, rating), img_res in zip(candidates, img_results):
+            h_name = h.get("name", f"Boutique {input_data.city.title()} Stay")
             total_stay = round(price_converted * input_data.nights * input_data.rooms, 2)
             img_idx = (idx + sum(ord(ch) for ch in input_data.city)) % len(hotel_images)
+
+            img_meta = img_res if isinstance(img_res, dict) else {}
+            resolved_img = img_meta.get("image_url") or hotel_images[img_idx]
             hotel_list.append({
-                "name": h.get("name", f"Boutique {input_data.city.title()} Stay"),
+                "name": h_name,
                 "neighborhood": input_data.neighborhood or f"Central {grounded.name} ({grounded.region})",
                 "rating": rating,
                 "type": h.get("type", "Boutique Hotel"),
@@ -77,8 +101,10 @@ class HotelSearchTool(BaseTool[HotelSearchInput, dict]):
                 "currency": target_currency,
                 "amenities": ["High-speed Wi-Fi", "Breakfast Included", "City/Scenic View", "24/7 Front Desk"],
                 "description": h.get("desc", "Clean, comfortable accommodation in top-rated location."),
-                "image_url": hotel_images[img_idx],
-                "booking_url": f"https://www.booking.com/searchresults.html?ss={input_data.city}",
+                "image_url": resolved_img,
+                "image_source": img_meta.get("source") if img_meta.get("image_url") else "fallback_pool",
+                "image_verified": bool(img_meta.get("is_verified")),
+                "booking_url": f"https://www.booking.com/searchresults.html?ss={quote_plus(f'{h_name} {input_data.city}')}",
             })
 
         if not hotel_list:
@@ -96,19 +122,27 @@ class HotelSearchTool(BaseTool[HotelSearchInput, dict]):
                     "currency": target_currency,
                     "amenities": ["High-speed Wi-Fi", "Breakfast Included", "City View"],
                     "description": f"Comfortable, top-rated hotel in central {input_data.city.title()}.",
-                    "image_url": "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=600&auto=format&fit=crop&q=80",
-                    "booking_url": f"https://www.booking.com/searchresults.html?ss={input_data.city}",
+                    "image_url": hotel_images[0],
+                    "image_source": "fallback_pool",
+                    "image_verified": False,
+                    "booking_url": f"https://www.booking.com/searchresults.html?ss={quote_plus(input_data.city)}",
                 }
             ]
 
         return {
-            "provider": "grounded_rag",
+            "provider": "grounded_rag_reference",
             "city": input_data.city,
             "nights": input_data.nights,
             "guests": input_data.guests,
             "rooms": input_data.rooms,
             "currency": target_currency,
-            "is_live": True,
             "total_accommodations_found": len(hotel_list),
             "hotels": hotel_list,
+            **build_verification_meta(
+                is_live=False,
+                verification_status="reference_estimate",
+                source_name="Voyager Curated Reference KB (Static Estimate)",
+                source_url=f"https://www.booking.com/searchresults.html?ss={quote_plus(input_data.city)}",
+                verification_note="Hotel names and nightly rates are reference estimates — verify live room availability and exact rates via the Booking.com link.",
+            ),
         }

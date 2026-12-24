@@ -3,8 +3,10 @@ from __future__ import annotations
 from typing import Any, ClassVar, List, Optional
 from pydantic import BaseModel, Field
 
+from urllib.parse import quote_plus
 from backend.app.tools.base import BaseTool
 from backend.app.tools.providers.base import BaseTravelProvider
+from backend.app.tools.providers.live import build_verification_meta
 from backend.app.tools.providers.mock import MockTravelProvider
 
 
@@ -58,6 +60,13 @@ class MapsTool(BaseTool[MapsInput, dict]):
             f"Arrive safely at {input_data.destination} in approx {dur_str} ({dist_km} km)."
         ]
 
+        is_live = getattr(self.provider, "is_live", False)
+        maps_url = (
+            f"https://www.google.com/maps/dir/?api=1"
+            f"&origin={quote_plus(input_data.origin)}"
+            f"&destination={quote_plus(input_data.destination)}"
+            f"&travelmode={quote_plus(input_data.mode)}"
+        )
         return {
             "provider": getattr(self.provider, "name", "mock"),
             "origin": input_data.origin,
@@ -68,5 +77,15 @@ class MapsTool(BaseTool[MapsInput, dict]):
             "duration_formatted": dur_str,
             "route_summary": f"{input_data.origin} to {input_data.destination} via {input_data.mode} ({dur_str}, {dist_km} km)",
             "navigation_steps": steps,
-            "is_live": getattr(self.provider, "is_live", False),
+            **build_verification_meta(
+                is_live=is_live,
+                verification_status="live_verified" if is_live else "mock_sample",
+                source_name="Live Maps Provider" if is_live else "Estimated Route (Connect Mapbox/Google Maps API for live traffic)",
+                source_url=maps_url,
+                verification_note=(
+                    "Fetched live route duration and distance."
+                    if is_live
+                    else "Indicative route estimate — check live directions and traffic in Google Maps."
+                ),
+            ),
         }

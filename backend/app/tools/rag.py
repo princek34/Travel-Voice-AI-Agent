@@ -3,8 +3,10 @@ from __future__ import annotations
 from typing import Any, ClassVar, Optional
 from pydantic import BaseModel, Field
 
+from urllib.parse import quote_plus
 from backend.app.tools.base import BaseTool
 from backend.app.agents.rag import DestinationKnowledgeEngine
+from backend.app.tools.providers.live import build_verification_meta
 
 
 class RAGSearchInput(BaseModel):
@@ -57,5 +59,11 @@ class RAGSearchTool(BaseTool[RAGSearchInput, dict]):
             "recommended_hotels": rag_data["hotels"][:3],
             "food_specialties": rag_data["food_specialties"][:3],
             "free_or_langar": rag_data.get("free_or_langar"),
-            "is_live": True,
+            **build_verification_meta(
+                is_live=False,
+                verification_status="reference_estimate",
+                source_name="Voyager Curated Reference KB (Static Estimate)",
+                source_url=f"https://en.wikipedia.org/wiki/Special:Search?search={quote_plus(pricing_data['destination'])}",
+                verification_note="Reference cost-of-living and travel guide — verify current prices and schedules locally before booking.",
+            ),
         }

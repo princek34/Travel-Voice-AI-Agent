@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Itinerary } from "../../types/itinerary";
-import { MapPin, Sparkles, Calendar, DollarSign, Clock, Heart, Hotel, Plane, Star, Smile, ExternalLink, Compass, Eye } from "lucide-react";
+import { MapPin, Sparkles, Clock, ShieldCheck, Info, ExternalLink, Compass } from "lucide-react";
 import { Badge } from "../common/Badge";
 import { getDestinationPhotoInfo } from "../../utils/destinationImages";
 import { DynamicPlaceImage } from "../common/DynamicPlaceImage";
@@ -14,6 +14,10 @@ export const VisualRoadmapView: React.FC<VisualRoadmapViewProps> = ({ itinerary 
   const [selectedPhotoModal, setSelectedPhotoModal] = useState<{ title: string; image: string; tag?: string } | null>(null);
 
   const hero = getDestinationPhotoInfo(itinerary.destination);
+  const vStatus = itinerary.verification_status;
+  const isAllLive = vStatus === "live_verified";
+  const isMixed = vStatus === "mixed";
+  const sources = itinerary.data_sources || [];
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -24,18 +28,27 @@ export const VisualRoadmapView: React.FC<VisualRoadmapViewProps> = ({ itinerary 
             key={`hero-${itinerary.destination}`}
             query={itinerary.destination}
             destination={itinerary.destination}
-            preferredSrc={hero.image}
+            preferredSrc={itinerary.image_verified && itinerary.image_url ? itinerary.image_url : undefined}
+            attribution={itinerary.image_attribution}
             alt={itinerary.destination}
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 brightness-90"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#0B0F17] via-[#0B0F17]/50 to-transparent" />
         </div>
 
-        {/* Floating Badges on Hero */}
+        {/* Floating Verification & Destination Badges on Hero */}
         <div className="absolute top-4 left-4 flex flex-wrap gap-2">
-          <Badge variant="gold">
-            <Smile className="w-3.5 h-3.5 inline mr-1 text-amber-300" />
-            99% Happiness Score
+          <Badge variant={isAllLive ? "success" : isMixed ? "gold" : "info"}>
+            {isAllLive ? (
+              <ShieldCheck className="w-3.5 h-3.5 inline mr-1 text-emerald-300" />
+            ) : (
+              <Info className="w-3.5 h-3.5 inline mr-1 text-amber-300" />
+            )}
+            {isAllLive
+              ? "Live Verified Data"
+              : isMixed
+              ? "Live Weather/FX + Reference Estimates"
+              : "Reference Estimates — Verify Before Booking"}
           </Badge>
           <Badge variant="info">{hero.tag}</Badge>
         </div>
@@ -81,14 +94,14 @@ export const VisualRoadmapView: React.FC<VisualRoadmapViewProps> = ({ itinerary 
               <Compass className="w-3.5 h-3.5 text-amber-400" />
               <span>Must-See Places & Landmarks in {itinerary.destination}</span>
             </span>
-            <span className="text-[11px] text-text-muted font-mono">Dynamic API Photos</span>
+            <span className="text-[11px] text-text-muted font-mono">Verified Location Photos</span>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {hero.topLandmarks.map((landmark, idx) => (
               <div
                 key={`${itinerary.destination}-lm-${idx}`}
-                onClick={() => setSelectedPhotoModal({ title: landmark.name, image: landmark.image, tag: landmark.tag })}
+                onClick={() => setSelectedPhotoModal({ title: landmark.name, image: "", tag: landmark.tag })}
                 className="relative rounded-xl overflow-hidden group cursor-pointer border border-border-subtle hover:border-amber-400/50 transition-all shadow-sm"
               >
                 <div className="h-28 w-full relative">
@@ -96,7 +109,6 @@ export const VisualRoadmapView: React.FC<VisualRoadmapViewProps> = ({ itinerary 
                     key={`${itinerary.destination}-lm-img-${landmark.name}`}
                     query={landmark.name}
                     destination={itinerary.destination}
-                    preferredSrc={landmark.image}
                     alt={landmark.name}
                     className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500 brightness-95"
                   />
@@ -211,6 +223,8 @@ export const VisualRoadmapView: React.FC<VisualRoadmapViewProps> = ({ itinerary 
                                 query={act.title}
                                 destination={itinerary.destination}
                                 fallbackCategory={act.category}
+                                preferredSrc={act.image_verified && act.image_url ? act.image_url : undefined}
+                                attribution={act.image_attribution}
                                 alt={act.title}
                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                               />
@@ -260,6 +274,49 @@ export const VisualRoadmapView: React.FC<VisualRoadmapViewProps> = ({ itinerary 
         </div>
       </div>
 
+      {/* Data Sources & Verification Provenance Bar */}
+      {sources.length > 0 && (
+        <div className="bg-bg-surface/80 border border-border-subtle rounded-xl p-3.5 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold font-mono uppercase tracking-wider text-text-primary flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Verification & Data Sources</span>
+            </span>
+            {itinerary.last_updated && (
+              <span className="text-[10px] font-mono text-text-muted">
+                Checked {new Date(itinerary.last_updated).toLocaleString()}
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {sources.map((src, idx) => (
+              <div
+                key={`${src.tool}-${idx}`}
+                className={`text-[10px] px-2 py-1 rounded-lg border flex items-center gap-1.5 ${
+                  src.is_live
+                    ? "bg-emerald-950/40 border-emerald-700/50 text-emerald-300"
+                    : "bg-bg-elevated border-border-subtle text-text-secondary"
+                }`}
+              >
+                <span className="font-mono uppercase font-semibold">{src.tool.replace("_", " ")}:</span>
+                <span>{src.source_name}</span>
+                {src.source_url && (
+                  <a
+                    href={src.source_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-accent-cyan hover:underline inline-flex items-center"
+                    title="Verify source"
+                  >
+                    <ExternalLink className="w-2.5 h-2.5" />
+                  </a>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Photo Preview Lightbox Modal */}
       {selectedPhotoModal && (
         <div
@@ -275,7 +332,7 @@ export const VisualRoadmapView: React.FC<VisualRoadmapViewProps> = ({ itinerary 
                 key={`modal-${selectedPhotoModal.title}`}
                 query={selectedPhotoModal.title}
                 destination={itinerary.destination}
-                preferredSrc={selectedPhotoModal.image}
+                preferredSrc={selectedPhotoModal.image || undefined}
                 alt={selectedPhotoModal.title}
                 className="w-full h-full object-cover"
               />

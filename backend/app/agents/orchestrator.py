@@ -28,6 +28,8 @@ from backend.app.schemas.itinerary import (
     ItinerarySchema,
 )
 from backend.app.schemas.tool import ToolCallSchema, ToolResultSchema
+from backend.app.services.image_service import enrich_itinerary_images
+from backend.app.tools.providers.live import utc_now_iso
 from backend.app.tools.registry import ToolRegistry, get_default_tool_registry
 
 
@@ -106,12 +108,44 @@ class AgentOrchestrator:
         # 5. Enforce Spoken Text Word Limit (Max 45 words)
         spoken_text = self._enforce_spoken_brevity(spoken_text)
 
-        # 6. Extract or Synthesize Itinerary Schema
+        # 6. Extract or Synthesize Itinerary Schema + Enrich with Location-Matched Images & Provenance
         generated_itinerary = self._resolve_itinerary_payload(
             intent_res=intent_res,
             tool_data_map=tool_data_map,
             active_trip_context=active_trip_context,
         )
+        if generated_itinerary is not None:
+            try:
+                enriched_dict = await enrich_itinerary_images(generated_itinerary.model_dump())
+                generated_itinerary = ItinerarySchema.model_validate(enriched_dict)
+            except Exception as img_err:
+                logger.debug(f"Itinerary image enrichment skipped: {img_err}")
+
+            sources: List[Dict[str, Any]] = []
+            live_count = 0
+            for tr in tool_results:
+                if tr.success and isinstance(tr.data, dict):
+                    src_name = tr.data.get("source_name")
+                    if src_name:
+                        v_status = tr.data.get("verification_status") or ("live_verified" if tr.is_live_data else "reference_estimate")
+                        if v_status == "live_verified":
+                            live_count += 1
+                        sources.append({
+                            "tool": tr.tool_name,
+                            "source_name": src_name,
+                            "source_url": tr.data.get("source_url"),
+                            "verification_status": v_status,
+                            "is_live": bool(tr.is_live_data),
+                            "last_updated": tr.data.get("last_updated"),
+                        })
+            generated_itinerary.data_sources = sources
+            generated_itinerary.last_updated = utc_now_iso()
+            if sources and live_count == len(sources):
+                generated_itinerary.verification_status = "live_verified"
+            elif live_count > 0:
+                generated_itinerary.verification_status = "mixed"
+            else:
+                generated_itinerary.verification_status = "reference_estimate"
 
         is_switching_destination = bool(
             generated_itinerary
@@ -345,12 +379,24 @@ class AgentOrchestrator:
         if tool_data_map:
             system_content += f"\n--- VERIFIED TOOL OUTPUTS ---\n{json.dumps(tool_data_map, ensure_ascii=False, default=str)}"
 
+        max_turns = settings.MAX_CONVERSATION_HISTORY_TURNS
+        if len(history) > max_turns:
+            older_turns = history[:-max_turns]
+            older_user_notes = [
+                f"- {str(m.get('content', '')).strip()[:160]}"
+                for m in older_turns
+                if m.get("role") == "user" and str(m.get("content", "")).strip()
+            ][-8:]
+            if older_user_notes:
+                system_content += "\n--- EARLIER CONVERSATION MEMORY ---\n" + "\n".join(older_user_notes)
+            recent_history = history[-max_turns:]
+        else:
+            recent_history = history
+
         messages: List[LLMMessage] = [
             LLMMessage(role="system", content=system_content)
         ]
 
-        max_turns = settings.MAX_CONVERSATION_HISTORY_TURNS
-        recent_history = history[-max_turns:] if len(history) > max_turns else history
         for msg in recent_history:
             role = msg.get("role", "user")
             content = msg.get("content", "")

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.agents.orchestrator import AgentOrchestrator
+from backend.app.core.config import settings
 from backend.app.core.database import get_db
 from backend.app.core.logging import logger
 from backend.app.schemas.conversation import ChatTurnRequest, ChatTurnResponse
@@ -37,8 +38,10 @@ async def send_chat_message(
         conv_id = str(conv.id)
         effective_trip_id = request.trip_id or (str(conv.active_trip_id) if conv.active_trip_id else None)
 
-        # 2. Load conversation history
-        history = await ConversationService.get_conversation_history(db, conv_id, limit=20)
+        # 2. Load full long-conversation history window
+        history = await ConversationService.get_conversation_history(
+            db, conv_id, limit=settings.MAX_CONVERSATION_HISTORY_TURNS
+        )
 
         # 3. Load active trip context if associated
         trip_context: Dict[str, Any] = {}

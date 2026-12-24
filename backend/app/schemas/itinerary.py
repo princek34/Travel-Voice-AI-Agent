@@ -1,5 +1,5 @@
 import datetime
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 
@@ -20,6 +20,11 @@ class ActivitySchema(BaseModel):
     category: str = Field(default="attraction", description="attraction | dining | cafe | transit | lodging | leisure")
     is_indoor: Optional[bool] = Field(default=False, description="Whether activity is indoors")
     sort_order: int = Field(default=0, description="Ordering index within the day")
+    image_url: Optional[str] = Field(default=None, description="Verified location-matched photo URL")
+    image_source: Optional[str] = Field(default=None, description="Image source: unsplash | pexels | wikimedia_commons | none")
+    image_attribution: Optional[str] = Field(default=None, description="Photo credit/attribution")
+    image_verified: Optional[bool] = Field(default=None, description="True if matched to actual location via image API")
+    source_url: Optional[str] = Field(default=None, description="Verifiable reference URL for this place")
 
 
 class DaySchema(BaseModel):
@@ -61,6 +66,13 @@ class ItinerarySchema(BaseModel):
     budget_breakdown: Optional[BudgetBreakdownSchema] = Field(default=None, description="Budget breakdown")
     days: List[DaySchema] = Field(default_factory=list, description="Day-by-day plan")
     notes: Optional[str] = Field(default=None, description="General tips, seasonal advice, or warnings")
+    image_url: Optional[str] = Field(default=None, description="Verified destination hero image URL")
+    image_source: Optional[str] = Field(default=None, description="Hero image provider source")
+    image_attribution: Optional[str] = Field(default=None, description="Hero image attribution")
+    image_verified: Optional[bool] = Field(default=None, description="True if hero image verified via image API")
+    verification_status: Optional[str] = Field(default=None, description="live_verified | mixed | reference_estimate")
+    data_sources: List[Dict[str, Any]] = Field(default_factory=list, description="Provenance metadata for tools used")
+    last_updated: Optional[str] = Field(default=None, description="UTC ISO timestamp of last generation")
 
 
 class ItineraryDeltaPatch(BaseModel):

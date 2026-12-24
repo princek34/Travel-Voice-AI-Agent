@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 from backend.app.tools.base import BaseTool
 from backend.app.tools.providers.base import BaseTravelProvider
+from backend.app.tools.providers.live import build_verification_meta, fetch_live_weather
 from backend.app.tools.providers.mock import MockTravelProvider
 
 
@@ -17,22 +18,48 @@ class WeatherInput(BaseModel):
 
 class WeatherTool(BaseTool[WeatherInput, dict]):
     """
-    Weather tool fetching multi-day weather forecasts and temperature ranges
-    for travel destinations to optimize indoor/outdoor trip scheduling.
+    Weather tool fetching multi-day live weather forecasts (OpenWeatherMap or free Open-Meteo)
+    with explicit provenance metadata and graceful reference fallback.
     """
 
     name: ClassVar[str] = "weather"
     description: ClassVar[str] = (
-        "Fetch weather forecasts, temperature ranges, and precipitation probability "
+        "Fetch live weather forecasts, temperature ranges, and precipitation probability "
         "for a destination city across multiple days."
     )
     input_model: ClassVar[type[BaseModel]] = WeatherInput
-    timeout_seconds: ClassVar[float] = 4.0
+    timeout_seconds: ClassVar[float] = 7.0
 
     def __init__(self, provider: Optional[BaseTravelProvider] = None) -> None:
-        self.provider = provider or MockTravelProvider()
+        self.provider = provider
+        self._fallback_provider = provider or MockTravelProvider()
 
     async def _run(self, input_data: WeatherInput) -> dict[str, Any]:
+        # Only query live APIs when no explicit mock provider was injected
+        if self.provider is None:
+            live = await fetch_live_weather(input_data.city, input_data.days)
+            if live:
+                avg_temp = float(live["current_temp"])
+                advice = (
+                    "Ideal for outdoor excursions and walking tours."
+                    if 16 <= avg_temp <= 32
+                    else "Pack rain/warm layers suited to forecasted temperatures."
+                )
+                return {
+                    "provider": "live",
+                    "city": live["city"],
+                    "location_label": live.get("location_label", live["city"]),
+                    "latitude": live.get("latitude"),
+                    "longitude": live.get("longitude"),
+                    "days": input_data.days,
+                    "units": input_data.units,
+                    "current_temp": avg_temp,
+                    "current_condition": live["current_condition"],
+                    "forecast": live["forecast"],
+                    "travel_advice": advice,
+                    **{k: live[k] for k in ("is_live", "verification_status", "source_name", "source_url", "last_updated", "verification_note")},
+                }
+
         payload = {
             "city": input_data.city,
             "days": input_data.days,
@@ -40,7 +67,7 @@ class WeatherTool(BaseTool[WeatherInput, dict]):
             "start_date": input_data.start_date,
         }
 
-        raw_res = await self.provider.request("weather", payload)
+        raw_res = await self._fallback_provider.request("weather", payload)
         
         # Format and normalize the response
         forecast_list = []
@@ -66,15 +93,26 @@ class WeatherTool(BaseTool[WeatherInput, dict]):
 
         avg_temp = forecast_list[0]["temperature_c"] if forecast_list else 22.0
         advice = "Ideal for outdoor excursions and walking tours." if avg_temp >= 18 else "Pack light layers for cooler evening weather."
+        is_live = getattr(self._fallback_provider, "is_live", False)
 
         return {
-            "provider": getattr(self.provider, "name", "mock"),
+            "provider": getattr(self._fallback_provider, "name", "mock"),
             "city": input_data.city,
             "days": input_data.days,
             "units": input_data.units,
-            "is_live": getattr(self.provider, "is_live", False),
             "current_temp": avg_temp,
             "current_condition": forecast_list[0]["condition"] if forecast_list else "Clear",
             "forecast": forecast_list,
             "travel_advice": advice,
+            **build_verification_meta(
+                is_live=is_live,
+                verification_status="live_verified" if is_live else "mock_sample",
+                source_name="Live Provider" if is_live else "Sample Fallback Forecast (Live Weather API unreachable)",
+                source_url="https://open-meteo.com/",
+                verification_note=(
+                    "Fetched live weather forecast."
+                    if is_live
+                    else "Live weather service was unreachable; showing sample estimate only. Check Open-Meteo or local forecast before traveling."
+                ),
+            ),
         }

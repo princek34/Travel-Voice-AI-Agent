@@ -3,8 +3,10 @@ from __future__ import annotations
 from typing import Any, ClassVar, List, Optional
 from pydantic import BaseModel, Field
 
+from urllib.parse import quote_plus
 from backend.app.tools.base import BaseTool
 from backend.app.tools.providers.base import BaseTravelProvider
+from backend.app.tools.providers.live import build_verification_meta
 from backend.app.tools.providers.mock import MockTravelProvider
 
 
@@ -119,6 +121,8 @@ class FlightSearchTool(BaseTool[FlightSearchInput, dict]):
             ]
 
         cheapest = min(f["total_price"] for f in flight_options)
+        is_live = getattr(self.provider, "is_live", False)
+        gflights_url = f"https://www.google.com/travel/flights?q={quote_plus(f'Flights from {input_data.origin} to {input_data.destination}')}"
         
         return {
             "provider": getattr(self.provider, "name", "mock"),
@@ -126,9 +130,19 @@ class FlightSearchTool(BaseTool[FlightSearchInput, dict]):
             "destination": input_data.destination.upper(),
             "passengers": input_data.passengers,
             "cabin_class": input_data.cabin_class,
-            "is_live": getattr(self.provider, "is_live", False),
             "currency": currency,
             "total_options_found": len(flight_options),
             "lowest_price_total": cheapest,
             "options": flight_options,
+            **build_verification_meta(
+                is_live=is_live,
+                verification_status="live_verified" if is_live else "mock_sample",
+                source_name="Live Flight Provider" if is_live else "Sample Flight Schedule (Connect Amadeus API for live fares)",
+                source_url=gflights_url,
+                verification_note=(
+                    "Fetched from live airline provider."
+                    if is_live
+                    else "Sample flight schedules & indicative fares — verify live fares and seats on Google Flights before booking."
+                ),
+            ),
         }

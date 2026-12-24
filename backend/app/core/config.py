@@ -72,7 +72,8 @@ class Settings(BaseSettings):
     OPENAI_MAX_TOKENS: int = 1500
 
     GEMINI_API_KEY: Optional[str] = None
-    GEMINI_MODEL: str = "gemini-1.5-flash"
+    GEMINI_MODEL: str = "gemini-flash-latest"
+    GEMINI_TIMEOUT_SECONDS: float = 30.0
 
     ANTHROPIC_API_KEY: Optional[str] = None
     ANTHROPIC_MODEL: str = "claude-3-5-sonnet-20241022"
@@ -91,12 +92,16 @@ class Settings(BaseSettings):
 
     # Travel Tools & APIs
     TOOLS_MOCK_MODE: bool = True
+    PREFER_LIVE_FREE_APIS: bool = True
     AMADEUS_CLIENT_ID: Optional[str] = None
     AMADEUS_CLIENT_SECRET: Optional[str] = None
     AMADEUS_ENV: str = "test"
     OPENWEATHER_API_KEY: Optional[str] = None
     MAPBOX_ACCESS_TOKEN: Optional[str] = None
     EXCHANGERATE_API_KEY: Optional[str] = None
+    UNSPLASH_ACCESS_KEY: Optional[str] = None
+    PEXELS_API_KEY: Optional[str] = None
+    GOOGLE_MAPS_API_KEY: Optional[str] = None
 
     # Database
     DATABASE_URL: str = "sqlite+aiosqlite:///./travel_voice.db"
@@ -123,7 +128,7 @@ class Settings(BaseSettings):
 
     # Rate Limiting & Safety
     RATE_LIMIT_PER_MINUTE: int = 30
-    MAX_CONVERSATION_HISTORY_TURNS: int = 20
+    MAX_CONVERSATION_HISTORY_TURNS: int = 40
     MAX_ITINERARY_DAYS: int = 14
 
 

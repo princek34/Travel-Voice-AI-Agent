@@ -3,8 +3,10 @@ from __future__ import annotations
 from typing import Any, ClassVar, List, Optional
 from pydantic import BaseModel, Field
 
+from urllib.parse import quote_plus
 from backend.app.tools.base import BaseTool
 from backend.app.tools.providers.base import BaseTravelProvider
+from backend.app.tools.providers.live import build_verification_meta
 from backend.app.tools.providers.mock import MockTravelProvider
 from backend.app.agents.rag import DestinationKnowledgeEngine
 
@@ -68,7 +70,7 @@ class DestinationSearchTool(BaseTool[DestinationInput, dict]):
         ]
 
         return {
-            "provider": "grounded_rag",
+            "provider": "grounded_rag_reference",
             "destination": grounded.name,
             "country": grounded.country,
             "region": grounded.region,
@@ -85,5 +87,11 @@ class DestinationSearchTool(BaseTool[DestinationInput, dict]):
             "cultural_tips": travel_tips,
             "best_season": grounded.best_season,
             "weather_summary": grounded.weather_summary,
-            "is_live": True,
+            **build_verification_meta(
+                is_live=False,
+                verification_status="reference_estimate",
+                source_name="Voyager Curated Reference KB (Static Estimate)",
+                source_url=f"https://en.wikipedia.org/wiki/Special:Search?search={quote_plus(grounded.name)}",
+                verification_note="Curated destination guide and cost benchmarks — confirm live opening hours, ticket fees, and timings before visiting.",
+            ),
         }

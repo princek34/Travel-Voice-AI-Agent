@@ -4,8 +4,8 @@
 
 import { getActivityPhotoInfo, getDestinationPhotoInfo, REAL_DESTINATION_PHOTOS } from "./destinationImages";
 
-const IMAGE_CACHE_KEY = "voyager_dynamic_image_cache_v4";
-const LEGACY_CACHE_KEYS = ["voyager_dynamic_image_cache_v3", "voyager_dynamic_image_cache_v2"];
+const IMAGE_CACHE_KEY = "voyager_dynamic_image_cache_v5";
+const LEGACY_CACHE_KEYS = ["voyager_dynamic_image_cache_v4", "voyager_dynamic_image_cache_v3", "voyager_dynamic_image_cache_v2"];
 
 interface ImageCacheItem {
   imageUrl: string;
@@ -141,7 +141,8 @@ async function fetchFromBackendProxy(safePlace: string, safeDest: string): Promi
 
     if (res.ok) {
       const data = await res.json();
-      if (data.source === "wikimedia_commons" && isValidPhotoUrl(data.image_url)) {
+      const allowedSources = new Set(["unsplash", "pexels", "wikimedia_commons"]);
+      if (allowedSources.has(data.source) && isValidPhotoUrl(data.image_url)) {
         return data.image_url;
       }
     }

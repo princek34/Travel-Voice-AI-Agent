@@ -14,6 +14,20 @@ export interface Activity {
   weather_suitable?: string;
   sort_order?: number;
   is_recently_modified?: boolean;
+  image_url?: string;
+  image_source?: string;
+  image_attribution?: string;
+  image_verified?: boolean;
+  source_url?: string;
+}
+
+export interface DataSourceInfo {
+  tool: string;
+  source_name: string;
+  source_url?: string;
+  verification_status: "live_verified" | "reference_estimate" | "mock_sample" | "unavailable" | string;
+  is_live: boolean;
+  last_updated?: string;
 }
 
 export interface DayPlan {
@@ -47,4 +61,11 @@ export interface Itinerary {
   days: DayPlan[];
   notes?: string;
   last_modified_day?: number;
+  image_url?: string;
+  image_source?: string;
+  image_attribution?: string;
+  image_verified?: boolean;
+  verification_status?: "live_verified" | "mixed" | "reference_estimate" | string;
+  data_sources?: DataSourceInfo[];
+  last_updated?: string;
 }

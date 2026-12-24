@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from typing import Any, Dict, List, Optional, Type, TypeVar
@@ -17,39 +18,56 @@ from backend.app.core.logging import logger
 
 T = TypeVar("T", bound=BaseModel)
 
+_RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
+
 
 class GeminiProvider(BaseLLMProvider):
     """
     Google Gemini LLM Provider.
-    Implements Google Generative Language API via async HTTP client.
+    Supports long multi-turn conversations with retry/backoff, configurable timeouts,
+    system instructions, and graceful safety/error handling via Gemini Generative Language API.
     """
     def __init__(
         self,
         api_key: Optional[str] = None,
-        model: str = "gemini-1.5-flash",
+        model: str = "gemini-flash-latest",
         temperature: float = 0.7,
-        max_tokens: int = 1500,
+        max_tokens: int = 2048,
+        timeout_seconds: float = 30.0,
+        max_retries: int = 2,
     ):
         super().__init__(model=model, temperature=temperature, max_tokens=max_tokens)
         self.api_key = api_key or ""
         self.base_url = "https://generativelanguage.googleapis.com/v1beta"
+        self.timeout_seconds = timeout_seconds
+        self.max_retries = max_retries
 
     def _convert_messages(self, messages: List[LLMMessage]) -> tuple[Optional[str], List[Dict[str, Any]]]:
-        system_instructions = []
+        system_instructions: List[str] = []
         contents: List[Dict[str, Any]] = []
         for msg in messages:
+            if not msg.content and msg.role != "assistant":
+                continue
             if msg.role == "system":
                 system_instructions.append(msg.content)
+            elif msg.role == "tool":
+                tool_label = f"[TOOL OUTPUT: {msg.name or 'tool'}]\n{msg.content}"
+                if contents and contents[-1]["role"] == "user":
+                    contents[-1]["parts"].append({"text": tool_label})
+                else:
+                    contents.append({"role": "user", "parts": [{"text": tool_label}]})
             else:
                 role = "user" if msg.role == "user" else "model"
                 if contents and contents[-1]["role"] == role:
                     contents[-1]["parts"].append({"text": msg.content})
                 else:
                     contents.append({"role": role, "parts": [{"text": msg.content}]})
-        
+
         # Gemini requires starting with a user message if contents is non-empty
         if contents and contents[0]["role"] == "model":
             contents.insert(0, {"role": "user", "parts": [{"text": "Hello"}]})
+        if not contents:
+            contents.append({"role": "user", "parts": [{"text": "Hello"}]})
 
         sys_inst = "\n\n".join(system_instructions) if system_instructions else None
         return sys_inst, contents
@@ -75,41 +93,68 @@ class GeminiProvider(BaseLLMProvider):
             payload["systemInstruction"] = {"parts": [{"text": system_instruction}]}
 
         url = f"{self.base_url}/models/{self.model}:generateContent"
-        headers = {"x-goog-api-key": self.api_key}
+        headers = {"x-goog-api-key": self.api_key, "Content-Type": "application/json"}
 
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            try:
-                res = await client.post(url, json=payload, headers=headers)
-                res.raise_for_status()
-                data = res.json()
-                
-                candidates = data.get("candidates", [])
-                if not candidates:
-                    return LLMResponse(content="", model=self.model, finish_reason="stop")
-                
-                content_parts = candidates[0].get("content", {}).get("parts", [])
-                text_content = "".join([p.get("text", "") for p in content_parts])
-                finish_reason = candidates[0].get("finishReason", "STOP").lower()
+        last_err: Optional[Exception] = None
+        async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+            for attempt in range(self.max_retries + 1):
+                try:
+                    res = await client.post(url, json=payload, headers=headers)
+                    if res.status_code in _RETRYABLE_STATUS_CODES and attempt < self.max_retries:
+                        delay = 0.8 * (2 ** attempt)
+                        logger.warning(f"Gemini transient HTTP {res.status_code}; retrying in {delay:.1f}s (attempt {attempt + 1}/{self.max_retries})")
+                        await asyncio.sleep(delay)
+                        continue
+                    res.raise_for_status()
+                    data = res.json()
 
-                usage_meta = data.get("usageMetadata", {})
-                usage = {
-                    "prompt_tokens": usage_meta.get("promptTokenCount", 0),
-                    "completion_tokens": usage_meta.get("candidatesTokenCount", 0),
-                    "total_tokens": usage_meta.get("totalTokenCount", 0),
-                }
+                    candidates = data.get("candidates", [])
+                    if not candidates:
+                        block_reason = (data.get("promptFeedback") or {}).get("blockReason")
+                        logger.warning(f"Gemini returned no candidates (blockReason={block_reason}).")
+                        return LLMResponse(
+                            content="I could not generate a response for that prompt. Please rephrase your travel question.",
+                            model=self.model,
+                            finish_reason=str(block_reason or "stop").lower(),
+                        )
 
-                return LLMResponse(
-                    content=text_content,
-                    model=self.model,
-                    finish_reason=finish_reason,
-                    usage=usage,
-                )
-            except httpx.HTTPStatusError as e:
-                logger.error(f"Gemini API error {e.response.status_code}: {e.response.text}")
-                raise RuntimeError(f"Gemini API request failed: {e.response.status_code}")
-            except Exception as e:
-                logger.error(f"Gemini generation failed: {e}", exc_info=True)
-                raise RuntimeError(f"Failed to generate Gemini response: {str(e)}")
+                    content_parts = candidates[0].get("content", {}).get("parts", [])
+                    text_content = "".join([p.get("text", "") for p in content_parts if isinstance(p, dict)])
+                    finish_reason = str(candidates[0].get("finishReason", "STOP")).lower()
+
+                    usage_meta = data.get("usageMetadata", {})
+                    usage = {
+                        "prompt_tokens": usage_meta.get("promptTokenCount", 0),
+                        "completion_tokens": usage_meta.get("candidatesTokenCount", 0),
+                        "total_tokens": usage_meta.get("totalTokenCount", 0),
+                    }
+
+                    return LLMResponse(
+                        content=text_content,
+                        model=self.model,
+                        finish_reason=finish_reason,
+                        usage=usage,
+                    )
+                except httpx.HTTPStatusError as e:
+                    last_err = e
+                    if e.response.status_code in _RETRYABLE_STATUS_CODES and attempt < self.max_retries:
+                        await asyncio.sleep(0.8 * (2 ** attempt))
+                        continue
+                    logger.error(f"Gemini API error {e.response.status_code}: {e.response.text}")
+                    raise RuntimeError(f"Gemini API request failed: {e.response.status_code}")
+                except (httpx.TimeoutException, httpx.ConnectError) as e:
+                    last_err = e
+                    if attempt < self.max_retries:
+                        await asyncio.sleep(0.8 * (2 ** attempt))
+                        continue
+                    logger.error(f"Gemini network/timeout error: {e}")
+                    raise RuntimeError(f"Failed to reach Gemini API: {str(e)}")
+                except Exception as e:
+                    last_err = e
+                    logger.error(f"Gemini generation failed: {e}", exc_info=True)
+                    raise RuntimeError(f"Failed to generate Gemini response: {str(e)}")
+
+        raise RuntimeError(f"Gemini API request failed after retries: {last_err}")
 
     async def generate_structured(
         self,

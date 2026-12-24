@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Sparkles, Hotel, Plane, MapPin, Heart, Compass, Star, DollarSign, Utensils, Smile, Check, ShieldCheck, Info, Shield } from "lucide-react";
+import { Hotel, Plane, Compass, Star, Utensils, ShieldCheck, Info, Shield, ExternalLink } from "lucide-react";
 import { Badge } from "../common/Badge";
 import { DynamicPlaceImage } from "../common/DynamicPlaceImage";
 
@@ -59,6 +59,16 @@ interface RAGDestinationData {
     timing: string;
     menu: string;
     location: string;
+  };
+  verification_status?: string;
+  source_name?: string;
+  source_url?: string;
+  verification_note?: string;
+  verification_links?: {
+    hotels?: string;
+    flights?: string;
+    maps?: string;
+    info?: string;
   };
 }
 
@@ -349,36 +359,59 @@ export const DestinationHighlightsWidget: React.FC<DestinationHighlightsWidgetPr
           {hotels.map((hotel, idx) => (
             <div
               key={idx}
-              className="p-3 rounded-xl bg-bg-elevated/50 border border-border-subtle hover:border-amber-400/40 transition-all flex flex-col justify-between"
+              className="rounded-xl bg-bg-elevated/50 border border-border-subtle hover:border-amber-400/40 transition-all overflow-hidden flex flex-col justify-between"
             >
-              <div>
-                <div className="flex items-start justify-between gap-1 mb-1">
-                  <span className="text-[10px] font-semibold text-amber-300 uppercase tracking-wider">
-                    {hotel.type}
-                  </span>
+              <div className="h-28 w-full relative overflow-hidden">
+                <DynamicPlaceImage
+                  query={hotel.name}
+                  destination={destination}
+                  fallbackCategory="hotel"
+                  alt={hotel.name}
+                  className="w-full h-full object-cover"
+                />
+                <div className="absolute top-2 right-2">
                   <Badge variant="gold">
                     <Star className="w-2.5 h-2.5 fill-current inline mr-0.5" />
                     {hotel.rating}
                   </Badge>
                 </div>
-                <h4 className="text-xs font-bold text-text-primary font-display">
-                  {hotel.name}
-                </h4>
-                <p className="text-[11px] text-text-muted mt-1 leading-snug">
-                  {hotel.desc}
-                </p>
               </div>
 
-              <div className="mt-3 pt-2 border-t border-border-subtle/50 flex items-center justify-between">
+              <div className="p-3 flex-1 flex flex-col justify-between">
                 <div>
-                  <span className="font-mono text-xs font-bold text-accent-coral">
-                    {convertFromUsd(hotel.price_per_night_usd, currency)}
+                  <span className="text-[10px] font-semibold text-amber-300 uppercase tracking-wider block mb-0.5">
+                    {hotel.type}
                   </span>
-                  <span className="text-[10px] text-text-muted"> / night</span>
+                  <h4 className="text-xs font-bold text-text-primary font-display">
+                    {hotel.name}
+                  </h4>
+                  <p className="text-[11px] text-text-muted mt-1 leading-snug">
+                    {hotel.desc}
+                  </p>
                 </div>
-                <span className="text-[10px] font-mono text-text-muted">
-                  ~{convertFromUsd(hotel.price_per_night_usd * Math.max(1, totalDays), currency)} ({totalDays}n)
-                </span>
+
+                <div className="mt-3 pt-2 border-t border-border-subtle/50 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="font-mono text-xs font-bold text-accent-coral">
+                        {convertFromUsd(hotel.price_per_night_usd, currency)}
+                      </span>
+                      <span className="text-[10px] text-text-muted"> / night</span>
+                    </div>
+                    <span className="text-[10px] font-mono text-text-muted">
+                      ~{convertFromUsd(hotel.price_per_night_usd * Math.max(1, totalDays), currency)} ({totalDays}n)
+                    </span>
+                  </div>
+                  <a
+                    href={`https://www.booking.com/searchresults.html?ss=${encodeURIComponent(`${hotel.name} ${destination}`)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[10px] text-accent-cyan hover:underline flex items-center gap-1"
+                  >
+                    <span>Verify live rates on Booking.com</span>
+                    <ExternalLink className="w-2.5 h-2.5" />
+                  </a>
+                </div>
               </div>
             </div>
           ))}
@@ -429,6 +462,40 @@ export const DestinationHighlightsWidget: React.FC<DestinationHighlightsWidgetPr
           </div>
         </div>
       )}
+
+      {/* Trust & Verification Footer */}
+      <div className="pt-2 border-t border-border-subtle/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[10px] text-text-muted">
+        <div className="flex items-center gap-1.5">
+          <Info className="w-3 h-3 text-amber-400 shrink-0" />
+          <span>
+            {ragData?.verification_note || "Reference estimates — verify live pricing, opening hours, and availability before booking."}
+          </span>
+        </div>
+        {ragData?.verification_links && (
+          <div className="flex items-center gap-2.5 shrink-0">
+            {ragData.verification_links.hotels && (
+              <a href={ragData.verification_links.hotels} target="_blank" rel="noreferrer" className="text-accent-cyan hover:underline flex items-center gap-0.5">
+                Hotels <ExternalLink className="w-2.5 h-2.5" />
+              </a>
+            )}
+            {ragData.verification_links.flights && (
+              <a href={ragData.verification_links.flights} target="_blank" rel="noreferrer" className="text-accent-cyan hover:underline flex items-center gap-0.5">
+                Flights <ExternalLink className="w-2.5 h-2.5" />
+              </a>
+            )}
+            {ragData.verification_links.maps && (
+              <a href={ragData.verification_links.maps} target="_blank" rel="noreferrer" className="text-accent-cyan hover:underline flex items-center gap-0.5">
+                Maps <ExternalLink className="w-2.5 h-2.5" />
+              </a>
+            )}
+            {ragData.verification_links.info && (
+              <a href={ragData.verification_links.info} target="_blank" rel="noreferrer" className="text-accent-cyan hover:underline flex items-center gap-0.5">
+                Wiki <ExternalLink className="w-2.5 h-2.5" />
+              </a>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

@@ -8,6 +8,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.agents.orchestrator import AgentOrchestrator
+from backend.app.core.config import settings
 from backend.app.core.database import async_session_factory
 from backend.app.core.logging import logger
 from backend.app.schemas.conversation import ChatTurnRequest, ChatTurnResponse
@@ -125,7 +126,9 @@ async def websocket_voice_endpoint(websocket: WebSocket):
                                 trip_id=active_trip_id,
                             )
                             effective_trip_id = active_trip_id or (str(conv.active_trip_id) if conv.active_trip_id else None)
-                            history = await ConversationService.get_conversation_history(db, conversation_id, limit=15)
+                            history = await ConversationService.get_conversation_history(
+                                db, conversation_id, limit=settings.MAX_CONVERSATION_HISTORY_TURNS
+                            )
 
                             trip_context: Dict[str, Any] = {}
                             if effective_trip_id:
