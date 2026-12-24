@@ -42,6 +42,9 @@ export const Sidebar: React.FC = () => {
         timestamp: new Date(),
       });
     }
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      setSidebarOpen(false);
+    }
   };
 
   const handleSaveCurrentItinerary = () => {

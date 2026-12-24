@@ -217,7 +217,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
             <div className="p-3.5 space-y-3">
               {/* Quick Stats */}
-              <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-2 text-center">
                 <div className="p-2 rounded-lg bg-bg-surface border border-border-subtle">
                   <span className="text-[9px] text-text-muted uppercase block">Duration</span>
                   <span className="text-xs font-bold text-text-primary font-mono">{itinerary.total_days} Days</span>
@@ -238,7 +238,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
               {/* Stay Tiers Summary */}
               {cardNotes?.stay_summary && (
-                <div className="grid grid-cols-3 gap-1.5 text-[10px]">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-[10px]">
                   <div className="p-2 rounded-lg bg-emerald-950/30 border border-emerald-700/40 text-emerald-200">
                     <span className="font-bold block">🙏 Shraddhalu</span>
                     <span className="line-clamp-1">{cardNotes.stay_summary.cheapest}</span>
@@ -257,7 +257,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               {/* Day-by-Day Mini Preview */}
               <div className="space-y-1.5">
                 {itinerary.days.map((d) => (
-                  <div key={d.day_number} className="p-2.5 rounded-lg bg-bg-surface border border-border-subtle flex items-center justify-between gap-2 text-xs">
+                  <div key={d.day_number} className="p-2.5 rounded-lg bg-bg-surface border border-border-subtle flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 text-xs">
                     <div className="min-w-0">
                       <span className="text-[10px] font-mono font-bold text-accent-cyan mr-2">Day {d.day_number}</span>
                       <span className="font-semibold text-text-primary truncate">{d.theme}</span>

@@ -105,7 +105,7 @@ export const CostSummaryWidget: React.FC<CostSummaryWidgetProps> = ({
       {/* Header & Mode Selectors */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border-subtle/70">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-bold text-text-primary uppercase tracking-wider font-mono flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-accent-cyan" />
               <span>Location-Accurate Cost & Transit Breakdown</span>
@@ -120,7 +120,7 @@ export const CostSummaryWidget: React.FC<CostSummaryWidgetProps> = ({
         </div>
 
         {/* Interactive Travel Style & Person Switcher */}
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
           {/* Style Selector */}
           <div className="flex items-center bg-bg-elevated p-1 rounded-xl border border-border-subtle text-[11px] font-semibold">
             {(["budget", "balanced", "luxury"] as const).map((style) => (
@@ -128,7 +128,7 @@ export const CostSummaryWidget: React.FC<CostSummaryWidgetProps> = ({
                 key={style}
                 type="button"
                 onClick={() => setStyleMultiplier(style)}
-                className={`px-2.5 py-1 rounded-lg transition-all capitalize ${
+                className={`px-2 sm:px-2.5 py-1 rounded-lg transition-all capitalize whitespace-nowrap ${
                   styleMultiplier === style
                     ? "bg-accent-cyan text-bg-primary font-bold shadow-sm"
                     : "text-text-secondary hover:text-text-primary"
@@ -157,7 +157,7 @@ export const CostSummaryWidget: React.FC<CostSummaryWidgetProps> = ({
       </div>
 
       {/* Main Budget Display */}
-      <div className="flex items-baseline justify-between">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <span className="text-[11px] font-mono text-text-muted block">Estimated Total Budget</span>
           <span className="text-xl md:text-2xl font-bold font-mono text-accent-cyan tracking-tight">

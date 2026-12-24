@@ -136,10 +136,10 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
   };
 
   return (
-    <div className={`flex gap-3 my-3 ${isUser ? "flex-row-reverse" : "flex-row"}`}>
+    <div className={`flex gap-2 sm:gap-3 my-2.5 sm:my-3 ${isUser ? "flex-row-reverse" : "flex-row"}`}>
       {/* Avatar Icon */}
       <div
-        className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
+        className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
           isUser
             ? "bg-accent-teal/20 text-accent-teal border border-accent-teal/30"
             : "bg-bg-elevated text-accent-cyan border border-border-subtle"
@@ -149,7 +149,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
       </div>
 
       {/* Message Box */}
-      <div className={`max-w-[85%] flex flex-col ${isUser ? "items-end" : "items-start"}`}>
+      <div className={`max-w-[90%] sm:max-w-[85%] min-w-0 flex flex-col ${isUser ? "items-end" : "items-start"}`}>
         {/* Tool badges if executed */}
         {!isUser && message.tool_results && message.tool_results.length > 0 && (
           <div className="flex flex-wrap gap-1.5 mb-2">
@@ -165,7 +165,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
         )}
 
         <div
-          className={`rounded-2xl px-4 py-3 text-sm shadow-sm ${
+          className={`rounded-2xl px-3 py-2.5 sm:px-4 sm:py-3 text-sm shadow-sm max-w-full break-words [overflow-wrap:anywhere] ${
             isUser
               ? "bg-accent-teal text-text-primary rounded-tr-xs"
               : "bg-bg-surface border border-border-subtle text-text-secondary rounded-tl-xs"
@@ -179,7 +179,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
 
         {/* Footer: Listen, Copy & Metadata */}
         {!isUser && !message.isStreaming && (
-          <div className="flex items-center gap-2 mt-1 px-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 px-1">
             {message.spoken_text && (
               <button
                 onClick={() => speak(message.spoken_text!)}

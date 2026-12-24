@@ -232,7 +232,7 @@ export const ChatInput: React.FC = () => {
   };
 
   return (
-    <div className="relative p-3 border-t border-border-subtle bg-bg-surface/90 backdrop-blur-md">
+    <div className="relative p-2.5 sm:p-3 pb-[max(0.625rem,env(safe-area-inset-bottom))] border-t border-border-subtle bg-bg-surface/90 backdrop-blur-md">
       {/* Floating Real-time Speech Transcription Bubble */}
       <LiveTranscriptBubble />
 
@@ -256,7 +256,7 @@ export const ChatInput: React.FC = () => {
                 ? "Agent speaking... (tap mic to interrupt)"
                 : "Ask anything, have a long chat, plan or refine a trip... (Shift+Enter for new line)"
             }
-            className="w-full resize-none bg-bg-elevated border border-border-subtle focus:border-border-active rounded-xl py-3 pl-4 pr-12 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-accent-cyan/40 transition-colors disabled:opacity-60 max-h-36 overflow-y-auto"
+            className="w-full resize-none bg-bg-elevated border border-border-subtle focus:border-border-active rounded-xl py-2.5 sm:py-3 pl-3 sm:pl-4 pr-11 sm:pr-12 text-base sm:text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-accent-cyan/40 transition-colors disabled:opacity-60 max-h-36 overflow-y-auto"
           />
 
           {/* Send or Stop Button */}

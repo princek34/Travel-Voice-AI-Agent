@@ -17,26 +17,26 @@ export const Header: React.FC = () => {
   };
 
   return (
-    <header className="h-16 px-4 md:px-6 bg-bg-surface/80 border-b border-border-subtle backdrop-blur-md flex items-center justify-between z-20 shrink-0">
+    <header className="h-14 sm:h-16 px-2.5 sm:px-4 md:px-6 bg-bg-surface/80 border-b border-border-subtle backdrop-blur-md flex items-center justify-between gap-2 z-20 shrink-0">
       {/* Brand & Left Controls */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
         <button
           onClick={toggleSidebar}
-          className="p-2 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
+          className="p-1.5 sm:p-2 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors shrink-0"
           title="Toggle Navigation Sidebar"
         >
           <Menu className="w-5 h-5" />
         </button>
 
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-accent-teal to-accent-cyan flex items-center justify-center shadow-sm">
-            <Compass className="w-5 h-5 text-bg-primary" />
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-gradient-to-tr from-accent-teal to-accent-cyan flex items-center justify-center shadow-sm shrink-0">
+            <Compass className="w-4 h-4 sm:w-5 sm:h-5 text-bg-primary" />
           </div>
-          <div>
-            <h1 className="font-display font-bold text-base text-text-primary tracking-tight">
+          <div className="min-w-0">
+            <h1 className="font-display font-bold text-sm sm:text-base text-text-primary tracking-tight truncate">
               Voyager AI
             </h1>
-            <p className="text-[10px] text-text-muted font-mono uppercase tracking-wider">
+            <p className="hidden sm:block text-[10px] text-text-muted font-mono uppercase tracking-wider truncate">
               Voice Travel Concierge
             </p>
           </div>
@@ -57,21 +57,22 @@ export const Header: React.FC = () => {
       )}
 
       {/* Right Controls */}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
         {/* Auth / Register with OTP Button */}
         <button
           onClick={() => useTripStore.getState().setAuthModalOpen(true)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-accent-cyan/20 to-accent-teal/20 hover:from-accent-cyan/30 hover:to-accent-teal/30 text-accent-cyan border border-accent-cyan/40 text-xs font-semibold shadow-sm transition-all"
+          className="inline-flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl bg-gradient-to-r from-accent-cyan/20 to-accent-teal/20 hover:from-accent-cyan/30 hover:to-accent-teal/30 text-accent-cyan border border-accent-cyan/40 text-[11px] sm:text-xs font-semibold shadow-sm transition-all whitespace-nowrap"
           title="Register or Log in with OTP"
         >
           <span className="w-2 h-2 rounded-full bg-accent-cyan animate-ping hidden sm:inline-block" />
-          <span>Register / OTP</span>
+          <span className="sm:hidden">OTP</span>
+          <span className="hidden sm:inline">Register / OTP</span>
         </button>
 
         {/* User Profile / Passport Button */}
         <button
           onClick={() => useTripStore.getState().setUserProfileModalOpen(true)}
-          className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-bg-elevated hover:bg-bg-surface text-text-secondary hover:text-text-primary border border-border-subtle hover:border-accent-cyan/50 text-xs font-medium transition-all"
+          className="inline-flex items-center gap-1.5 sm:gap-2 px-1.5 sm:px-2.5 py-1.5 rounded-xl bg-bg-elevated hover:bg-bg-surface text-text-secondary hover:text-text-primary border border-border-subtle hover:border-accent-cyan/50 text-xs font-medium transition-all"
           title="Open User Travel Passport & Profile"
         >
           <div className="w-5 h-5 rounded-full overflow-hidden bg-accent-cyan/20 border border-accent-cyan/40 shrink-0">
@@ -87,7 +88,7 @@ export const Header: React.FC = () => {
         {/* New Trip Button */}
         <button
           onClick={handleNewPlan}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-bg-elevated hover:bg-bg-surface text-text-secondary hover:text-text-primary border border-border-subtle hover:border-accent-cyan/50 text-xs font-medium transition-all duration-150"
+          className="inline-flex items-center gap-1.5 p-1.5 sm:px-3 sm:py-1.5 rounded-lg bg-bg-elevated hover:bg-bg-surface text-text-secondary hover:text-text-primary border border-border-subtle hover:border-accent-cyan/50 text-xs font-medium transition-all duration-150"
           title="Start a new travel plan"
         >
           <PlusCircle className="w-4 h-4 text-accent-cyan" />
@@ -97,7 +98,7 @@ export const Header: React.FC = () => {
         {/* Audio Mute Toggle */}
         <button
           onClick={toggleMute}
-          className={`p-2 rounded-lg border transition-colors ${
+          className={`p-1.5 sm:p-2 rounded-lg border transition-colors ${
             isMuted
               ? "bg-state-error/15 border-state-error/40 text-state-error"
               : "bg-bg-elevated border-border-subtle text-text-secondary hover:text-text-primary"

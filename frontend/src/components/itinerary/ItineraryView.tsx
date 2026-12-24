@@ -40,7 +40,7 @@ export const ItineraryView: React.FC = () => {
   // If no itinerary is loaded yet, show the interactive Destination & Trip Planner
   if (!itinerary || !itinerary.days || itinerary.days.length === 0) {
     return (
-      <div className="flex-1 h-full flex flex-col overflow-y-auto p-4 md:p-6 space-y-6">
+      <div className="flex-1 h-full flex flex-col overflow-y-auto p-3 sm:p-4 md:p-6 space-y-4 sm:space-y-6">
         {/* Interactive Destination & Trip Planner */}
         <DestinationPlannerCard />
 
@@ -74,14 +74,14 @@ export const ItineraryView: React.FC = () => {
   const currentDayPlan = itinerary.days.find((d) => d.day_number === activeDay) || itinerary.days[0];
 
   return (
-    <div className="flex-1 h-full flex flex-col overflow-y-auto p-4 md:p-6 space-y-4">
+    <div className="flex-1 h-full flex flex-col overflow-y-auto p-3 sm:p-4 md:p-6 space-y-3 sm:space-y-4">
       {/* Itinerary Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border-subtle">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <h2 className="text-2xl font-bold text-text-primary font-display tracking-tight flex items-center gap-2">
-              <MapPin className="w-5 h-5 text-accent-cyan" />
-              {itinerary.destination}
+        <div className="space-y-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-xl sm:text-2xl font-bold text-text-primary font-display tracking-tight flex items-center gap-2 min-w-0">
+              <MapPin className="w-5 h-5 text-accent-cyan shrink-0" />
+              <span className="truncate">{itinerary.destination}</span>
             </h2>
             <Badge variant="info">v{itinerary.version}</Badge>
             <Badge variant="gold">{itinerary.total_days} Days</Badge>
@@ -92,7 +92,7 @@ export const ItineraryView: React.FC = () => {
         </div>
 
         {/* Action Controls */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"
             variant="outline"
@@ -121,44 +121,44 @@ export const ItineraryView: React.FC = () => {
       )}
 
       {/* View Switcher Bar */}
-      <div className="flex items-center justify-between bg-bg-surface p-1.5 rounded-xl border border-border-subtle">
-        <div className="flex items-center gap-1.5">
+      <div className="flex items-center justify-between gap-2 bg-bg-surface p-1.5 rounded-xl border border-border-subtle overflow-x-auto scrollbar-none">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => setViewMode("roadmap")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
               viewMode === "roadmap"
                 ? "bg-accent-cyan text-bg-primary shadow-sm"
                 : "text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
             }`}
           >
-            <Map className="w-3.5 h-3.5" />
+            <Map className="w-3.5 h-3.5 shrink-0" />
             <span>🗺️ Image Roadmap</span>
           </button>
 
           <button
             type="button"
             onClick={() => setViewMode("timeline")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
               viewMode === "timeline"
                 ? "bg-accent-cyan text-bg-primary shadow-sm"
                 : "text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
             }`}
           >
-            <Calendar className="w-3.5 h-3.5" />
+            <Calendar className="w-3.5 h-3.5 shrink-0" />
             <span>📅 Day Timeline</span>
           </button>
 
           <button
             type="button"
             onClick={() => setViewMode("places")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
               viewMode === "places"
                 ? "bg-accent-cyan text-bg-primary shadow-sm"
                 : "text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
             }`}
           >
-            <Hotel className="w-3.5 h-3.5" />
+            <Hotel className="w-3.5 h-3.5 shrink-0" />
             <span>🏨 Sights & Hotels</span>
           </button>
         </div>
@@ -191,9 +191,9 @@ export const ItineraryView: React.FC = () => {
             onSelectDay={setActiveDay}
           />
 
-          <div className="flex items-center justify-between py-1">
-            <div className="space-y-0.5">
-              <h3 className="text-base font-semibold text-text-primary font-display">
+          <div className="flex flex-wrap items-center justify-between gap-2 py-1">
+            <div className="space-y-0.5 min-w-0">
+              <h3 className="text-sm sm:text-base font-semibold text-text-primary font-display">
                 Day {currentDayPlan.day_number}: {currentDayPlan.theme}
               </h3>
               {currentDayPlan.weather_summary && (
@@ -201,7 +201,7 @@ export const ItineraryView: React.FC = () => {
               )}
             </div>
 
-            <span className="font-mono text-xs font-semibold text-text-primary bg-bg-surface px-2.5 py-1 rounded-lg border border-border-subtle">
+            <span className="font-mono text-xs font-semibold text-text-primary bg-bg-surface px-2.5 py-1 rounded-lg border border-border-subtle whitespace-nowrap">
               Est. Day Cost: {itinerary.currency} {currentDayPlan.day_estimated_cost?.toLocaleString() || 0}
             </span>
           </div>
