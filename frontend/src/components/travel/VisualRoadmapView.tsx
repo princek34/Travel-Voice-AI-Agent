@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Itinerary } from "../../types/itinerary";
 import { MapPin, Sparkles, Clock, ShieldCheck, Info, ExternalLink, Compass } from "lucide-react";
 import { Badge } from "../common/Badge";
@@ -11,9 +11,84 @@ interface VisualRoadmapViewProps {
 
 export const VisualRoadmapView: React.FC<VisualRoadmapViewProps> = ({ itinerary }) => {
   const [expandedDay, setExpandedDay] = useState<number | null>(1);
-  const [selectedPhotoModal, setSelectedPhotoModal] = useState<{ title: string; image: string; tag?: string } | null>(null);
+  const [selectedPhotoModal, setSelectedPhotoModal] = useState<{
+    title: string;
+    image: string;
+    tag?: string;
+    attribution?: string;
+    sourceUrl?: string;
+  } | null>(null);
+  const [fetchedLandmarks, setFetchedLandmarks] = useState<
+    Array<{ name: string; image: string; tag: string; attribution?: string; sourceUrl?: string; verified?: boolean }>
+  >([]);
+  const [fetchedHeroUrl, setFetchedHeroUrl] = useState<string | null>(null);
 
   const hero = getDestinationPhotoInfo(itinerary.destination);
+
+  // Dynamically load famous landmarks & cultural highlights (forts, dunes, folk dance, lakes)
+  // for ANY searched city when not already attached to the itinerary payload.
+  useEffect(() => {
+    let mounted = true;
+    setFetchedHeroUrl(null);
+    if (itinerary.top_landmarks && itinerary.top_landmarks.length > 0) {
+      setFetchedLandmarks(
+        itinerary.top_landmarks.map((lm) => ({
+          name: lm.name,
+          image: lm.image_url,
+          tag: lm.tag || "Famous Sight",
+          attribution: lm.attribution,
+          sourceUrl: lm.source_url,
+          verified: lm.is_verified,
+        }))
+      );
+      return () => {
+        mounted = false;
+      };
+    }
+
+    setFetchedLandmarks([]);
+    fetch(`/api/v1/tools/famous-places?destination=${encodeURIComponent(itinerary.destination)}&limit=6`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!mounted || !data) return;
+        if (data.hero?.is_verified && data.hero?.image_url) {
+          setFetchedHeroUrl(data.hero.image_url);
+        }
+        if (Array.isArray(data.landmarks) && data.landmarks.length > 0) {
+          setFetchedLandmarks(
+            data.landmarks.map((lm: any) => ({
+              name: lm.name,
+              image: lm.image_url,
+              tag: lm.tag || "Famous Sight",
+              attribution: lm.attribution,
+              sourceUrl: lm.source_url,
+              verified: lm.is_verified,
+            }))
+          );
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      mounted = false;
+    };
+  }, [itinerary.destination, itinerary.top_landmarks]);
+
+  const displayedLandmarks =
+    fetchedLandmarks.length > 0
+      ? fetchedLandmarks
+      : (hero.topLandmarks || []).map((lm) => ({
+          name: lm.name,
+          image: lm.image,
+          tag: lm.tag,
+          attribution: undefined,
+          sourceUrl: undefined,
+          verified: false,
+        }));
+
+  const resolvedHeroSrc =
+    (itinerary.image_verified && itinerary.image_url) || fetchedHeroUrl || undefined;
+
   const vStatus = itinerary.verification_status;
   const isAllLive = vStatus === "live_verified";
   const isMixed = vStatus === "mixed";
@@ -25,10 +100,10 @@ export const VisualRoadmapView: React.FC<VisualRoadmapViewProps> = ({ itinerary 
       <div className="relative rounded-2xl overflow-hidden shadow-2xl border border-border-subtle group">
         <div className="h-60 sm:h-72 w-full relative">
           <DynamicPlaceImage
-            key={`hero-${itinerary.destination}`}
+            key={`hero-${itinerary.destination}-${resolvedHeroSrc || "live"}`}
             query={itinerary.destination}
             destination={itinerary.destination}
-            preferredSrc={itinerary.image_verified && itinerary.image_url ? itinerary.image_url : undefined}
+            preferredSrc={resolvedHeroSrc}
             attribution={itinerary.image_attribution}
             alt={itinerary.destination}
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 brightness-90"
@@ -86,36 +161,48 @@ export const VisualRoadmapView: React.FC<VisualRoadmapViewProps> = ({ itinerary 
         </div>
       </div>
 
-      {/* Top Places Curated Visual Strip */}
-      {hero.topLandmarks && hero.topLandmarks.length > 0 && (
+      {/* Most Famous Places & Cultural Highlights Visual Strip (Works for ANY city!) */}
+      {displayedLandmarks.length > 0 && (
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold font-mono text-text-primary uppercase tracking-wider flex items-center gap-1.5">
               <Compass className="w-3.5 h-3.5 text-amber-400" />
-              <span>Must-See Places & Landmarks in {itinerary.destination}</span>
+              <span>Most Famous Places & Culture in {itinerary.destination}</span>
             </span>
-            <span className="text-[11px] text-text-muted font-mono">Verified Location Photos</span>
+            <span className="text-[11px] text-text-muted font-mono">
+              {fetchedLandmarks.length > 0 ? "Verified Location Photos" : "Loading Verified Photos..."}
+            </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            {hero.topLandmarks.map((landmark, idx) => (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+            {displayedLandmarks.map((landmark, idx) => (
               <div
-                key={`${itinerary.destination}-lm-${idx}`}
-                onClick={() => setSelectedPhotoModal({ title: landmark.name, image: "", tag: landmark.tag })}
+                key={`${itinerary.destination}-lm-${landmark.name}-${idx}`}
+                onClick={() =>
+                  setSelectedPhotoModal({
+                    title: landmark.name,
+                    image: landmark.verified ? landmark.image : "",
+                    tag: landmark.tag,
+                    attribution: landmark.attribution,
+                    sourceUrl: landmark.sourceUrl,
+                  })
+                }
                 className="relative rounded-xl overflow-hidden group cursor-pointer border border-border-subtle hover:border-amber-400/50 transition-all shadow-sm"
               >
                 <div className="h-28 w-full relative">
                   <DynamicPlaceImage
-                    key={`${itinerary.destination}-lm-img-${landmark.name}`}
+                    key={`${itinerary.destination}-lm-img-${landmark.name}-${landmark.verified ? landmark.image : "live"}`}
                     query={landmark.name}
                     destination={itinerary.destination}
+                    preferredSrc={landmark.verified ? landmark.image : undefined}
+                    attribution={landmark.attribution}
                     alt={landmark.name}
                     className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500 brightness-95"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#0B0F17] via-transparent to-transparent opacity-80" />
                 </div>
                 <div className="absolute bottom-2 left-2 right-2">
-                  <span className="text-[9px] font-mono text-amber-300 bg-amber-950/80 px-1.5 py-0.5 rounded block w-fit mb-0.5 border border-amber-700/50">
+                  <span className="text-[9px] font-mono text-amber-300 bg-amber-950/80 px-1.5 py-0.5 rounded block w-fit mb-0.5 border border-amber-700/50 truncate max-w-full">
                     {landmark.tag}
                   </span>
                   <h5 className="text-xs font-bold text-white leading-tight truncate">
@@ -337,14 +424,30 @@ export const VisualRoadmapView: React.FC<VisualRoadmapViewProps> = ({ itinerary 
                 className="w-full h-full object-cover"
               />
             </div>
-            <div className="p-4 flex items-center justify-between">
-              <div>
+            <div className="p-4 flex items-center justify-between gap-3">
+              <div className="min-w-0">
                 <span className="text-[10px] font-mono text-amber-300 bg-amber-950/60 px-2 py-0.5 rounded border border-amber-700/50">
                   {selectedPhotoModal.tag || "Authentic Destination Sight"}
                 </span>
-                <h4 className="text-base font-bold text-text-primary mt-1 font-display">
+                <h4 className="text-base font-bold text-text-primary mt-1 font-display truncate">
                   {selectedPhotoModal.title}
                 </h4>
+                {selectedPhotoModal.attribution && (
+                  <p className="text-[10px] text-text-muted mt-0.5 truncate">
+                    {selectedPhotoModal.attribution}
+                  </p>
+                )}
+                {selectedPhotoModal.sourceUrl && (
+                  <a
+                    href={selectedPhotoModal.sourceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[10px] text-accent-cyan hover:underline inline-flex items-center gap-1 mt-1"
+                  >
+                    <span>Verify on source</span>
+                    <ExternalLink className="w-2.5 h-2.5" />
+                  </a>
+                )}
               </div>
               <button
                 type="button"

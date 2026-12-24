@@ -86,6 +86,23 @@ class HotelSearchTool(BaseTool[HotelSearchInput, dict]):
         hotel_list = []
         for (idx, h, price_converted, rating), img_res in zip(candidates, img_results):
             h_name = h.get("name", f"Boutique {input_data.city.title()} Stay")
+            h_type = h.get("type", "Boutique Hotel")
+            low_meta = f"{h_name} {h_type}".lower()
+            price_usd = float(h.get("price_per_night_usd", 70.0))
+
+            if any(k in low_meta for k in ("dharamshala", "ashram", "yatri", "sarai", "trust", "pilgrim", "niwas", "bhakta", "camp", "avas")):
+                stay_tier = "shraddhalu_pilgrim"
+                stay_tier_label = "Shraddhalu / Pilgrim Stay"
+            elif price_usd <= max(25.0, grounded.cost_profile.hotel_per_night_usd.get("budget", 20.0) * 1.4):
+                stay_tier = "budget"
+                stay_tier_label = "Cheapest / Budget"
+            elif price_usd >= max(90.0, grounded.cost_profile.hotel_per_night_usd.get("luxury", 180.0) * 0.7):
+                stay_tier = "luxury"
+                stay_tier_label = "Luxury / 5★"
+            else:
+                stay_tier = "mid_range"
+                stay_tier_label = "Comfort / Mid-Range"
+
             total_stay = round(price_converted * input_data.nights * input_data.rooms, 2)
             img_idx = (idx + sum(ord(ch) for ch in input_data.city)) % len(hotel_images)
 
@@ -95,17 +112,22 @@ class HotelSearchTool(BaseTool[HotelSearchInput, dict]):
                 "name": h_name,
                 "neighborhood": input_data.neighborhood or f"Central {grounded.name} ({grounded.region})",
                 "rating": rating,
-                "type": h.get("type", "Boutique Hotel"),
+                "type": h_type,
+                "stay_tier": stay_tier,
+                "stay_tier_label": stay_tier_label,
                 "price_per_night": price_converted,
                 "total_stay_price": total_stay,
                 "currency": target_currency,
-                "amenities": ["High-speed Wi-Fi", "Breakfast Included", "City/Scenic View", "24/7 Front Desk"],
+                "amenities": ["Clean Rooms", "Wi-Fi", "24/7 Front Desk"] if stay_tier in ("shraddhalu_pilgrim", "budget") else ["High-speed Wi-Fi", "Breakfast Included", "City/Scenic View", "24/7 Front Desk"],
                 "description": h.get("desc", "Clean, comfortable accommodation in top-rated location."),
                 "image_url": resolved_img,
                 "image_source": img_meta.get("source") if img_meta.get("image_url") else "fallback_pool",
                 "image_verified": bool(img_meta.get("is_verified")),
                 "booking_url": f"https://www.booking.com/searchresults.html?ss={quote_plus(f'{h_name} {input_data.city}')}",
             })
+
+        # Sort cheapest -> most luxurious so shraddhalu/budget options appear right at the top
+        hotel_list.sort(key=lambda item: item["price_per_night"])
 
         if not hotel_list:
             cp = grounded.cost_profile
@@ -117,6 +139,8 @@ class HotelSearchTool(BaseTool[HotelSearchInput, dict]):
                     "neighborhood": input_data.neighborhood or "Historic Center",
                     "rating": 4.6,
                     "type": "Comfort 3-4★ Hotel",
+                    "stay_tier": "mid_range",
+                    "stay_tier_label": "Comfort / Mid-Range",
                     "price_per_night": default_price,
                     "total_stay_price": round(default_price * input_data.nights * input_data.rooms, 2),
                     "currency": target_currency,
@@ -129,6 +153,15 @@ class HotelSearchTool(BaseTool[HotelSearchInput, dict]):
                 }
             ]
 
+        cp = grounded.cost_profile
+        stay_overview = {
+            "cheapest_per_night": round(cp.hotel_per_night_usd.get("budget", 12.0) * rate, 2),
+            "comfort_per_night": round(cp.hotel_per_night_usd.get("standard", 40.0) * rate, 2),
+            "luxury_per_night": round(cp.hotel_per_night_usd.get("luxury", 150.0) * rate, 2),
+            "currency": target_currency,
+            "local_shraddhalu_search_url": f"https://www.google.com/maps/search/?api=1&query={quote_plus(f'dharamshala guest house pilgrim stay in {input_data.city}')}",
+        }
+
         return {
             "provider": "grounded_rag_reference",
             "city": input_data.city,
@@ -137,12 +170,13 @@ class HotelSearchTool(BaseTool[HotelSearchInput, dict]):
             "rooms": input_data.rooms,
             "currency": target_currency,
             "total_accommodations_found": len(hotel_list),
+            "stay_overview": stay_overview,
             "hotels": hotel_list,
             **build_verification_meta(
                 is_live=False,
                 verification_status="reference_estimate",
                 source_name="Voyager Curated Reference KB (Static Estimate)",
                 source_url=f"https://www.booking.com/searchresults.html?ss={quote_plus(input_data.city)}",
-                verification_note="Hotel names and nightly rates are reference estimates — verify live room availability and exact rates via the Booking.com link.",
+                verification_note="Hotel names, shraddhalu/pilgrim stays, and nightly rates are reference estimates — verify live room availability and exact rates via Booking.com or Google Maps.",
             ),
         }

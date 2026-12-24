@@ -184,3 +184,18 @@ async def test_orchestrator_preserves_earlier_memory_in_long_conversations(monke
     sys_prompt = mock.call_history[-1][0].content
     assert "--- EARLIER CONVERSATION MEMORY ---" in sys_prompt
     assert "strictly vegetarian" in sys_prompt
+
+
+@pytest.mark.asyncio
+async def test_jaisalmer_stay_tiers_include_shraddhalu_cheapest_and_luxury(monkeypatch):
+    monkeypatch.setattr(image_service, "resolve_place_image", _fake_no_image)
+    res = await HotelSearchTool().execute({"city": "Jaisalmer", "nights": 2, "currency": "INR"})
+    hotels = res["hotels"]
+    assert len(hotels) >= 3
+    # Sorted cheapest -> most luxurious
+    prices = [h["price_per_night"] for h in hotels]
+    assert prices == sorted(prices)
+    tiers = {h["stay_tier"] for h in hotels}
+    assert "shraddhalu_pilgrim" in tiers
+    assert "luxury" in tiers
+    assert "dharamshala" in res["stay_overview"]["local_shraddhalu_search_url"].lower()

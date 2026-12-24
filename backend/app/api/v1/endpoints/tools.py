@@ -75,6 +75,24 @@ async def fetch_dynamic_place_image(
     return await image_service.resolve_place_image(query=query, destination=destination)
 
 
+@router.get("/famous-places")
+async def fetch_famous_places(
+    destination: str = Query(..., min_length=2, description="Destination city (e.g. 'Jaisalmer', 'Jaipur', 'Kyoto')"),
+    limit: int = Query(default=6, ge=1, le=10),
+) -> Dict[str, Any]:
+    """
+    Returns the most famous tourist landmarks and cultural highlights (e.g. forts, lakes, desert dunes, folk dance)
+    with unique, verified location-matched photos for ANY searched destination.
+    """
+    places = await image_service.resolve_famous_places(destination=destination, max_items=limit)
+    hero = await image_service.resolve_place_image(query=destination, destination=destination)
+    return {
+        "destination": destination,
+        "hero": hero,
+        "landmarks": places,
+    }
+
+
 @router.post("/destination-knowledge")
 async def get_destination_knowledge(
     request: DestinationKnowledgeRequest,
@@ -93,6 +111,10 @@ async def get_destination_knowledge(
             currency=request.currency,
         )
         dest_name = pricing["destination"]
+        grounded_obj = DestinationKnowledgeEngine.get_grounded_or_inferred(dest_name)
+        from backend.app.agents.rag import EXCHANGE_RATES
+        fx_rate = EXCHANGE_RATES.get(pricing["currency"].upper(), 1.0)
+        cp = grounded_obj.cost_profile
         return {
             "destination": dest_name,
             "currency": pricing["currency"],
@@ -101,6 +123,12 @@ async def get_destination_knowledge(
             "daily_per_person": pricing["daily_per_person"],
             "rapido_transit_rates": pricing.get("rapido_transit_rates"),
             "tiers_overview": pricing["tiers_overview"],
+            "stay_overview": {
+                "cheapest_per_night": round(cp.hotel_per_night_usd.get("budget", 12.0) * fx_rate, 2),
+                "comfort_per_night": round(cp.hotel_per_night_usd.get("standard", 40.0) * fx_rate, 2),
+                "luxury_per_night": round(cp.hotel_per_night_usd.get("luxury", 150.0) * fx_rate, 2),
+                "local_shraddhalu_search_url": f"https://www.google.com/maps/search/?api=1&query={quote_plus(f'dharamshala guest house pilgrim stay in {dest_name}')}",
+            },
             "grounded_intel": pricing["grounded_intel"],
             "attractions": rag_data["attractions"],
             "hotels": rag_data["hotels"],
@@ -108,6 +136,7 @@ async def get_destination_knowledge(
             "free_or_langar": rag_data.get("free_or_langar"),
             "verification_links": {
                 "hotels": f"https://www.booking.com/searchresults.html?ss={quote_plus(dest_name)}",
+                "dharamshala": f"https://www.google.com/maps/search/?api=1&query={quote_plus(f'dharamshala pilgrim stay in {dest_name}')}",
                 "flights": f"https://www.google.com/travel/flights?q={quote_plus(f'Flights to {dest_name}')}",
                 "maps": f"https://www.google.com/maps/search/?api=1&query={quote_plus(dest_name)}",
                 "info": f"https://en.wikipedia.org/wiki/Special:Search?search={quote_plus(dest_name)}",

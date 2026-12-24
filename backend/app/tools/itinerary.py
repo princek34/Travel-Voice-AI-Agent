@@ -246,6 +246,7 @@ class ItineraryTool(BaseTool[ItineraryInput, dict]):
             "Kedarnath": (30.7346, 79.0669),
             "Agra": (27.1767, 78.0081),
             "Jaipur": (26.9124, 75.7873),
+            "Jaisalmer": (26.9157, 70.9083),
             "Udaipur": (24.5854, 73.7125),
             "Goa": (15.2993, 74.1240),
             "Manali": (32.2432, 77.1892),

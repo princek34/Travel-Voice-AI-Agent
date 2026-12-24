@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import time
 from typing import Any, Dict, List, Optional
@@ -8,7 +9,48 @@ import httpx
 
 from backend.app.core.config import settings
 from backend.app.core.logging import logger
-from backend.app.tools.providers.live import is_configured_key
+
+
+def _is_key_set(val: Optional[str]) -> bool:
+    if not val:
+        return False
+    low = val.strip().lower()
+    if not low or low.startswith("your_") or "dummy" in low or low in {"mock", "mock-key", "changeme"}:
+        return False
+    return True
+
+
+_NOISY_WIKI_TITLE_PATTERNS = [
+    re.compile(p, re.IGNORECASE)
+    for p in [
+        r"\bdisambiguation\b",
+        r"^list of\b",
+        r"\brailway station\b",
+        r"\bairport\b",
+        r"\bdistrict\b",
+        r"\bconstituency\b",
+        r"\belection\b",
+        r"\buniversity\b",
+        r"\bcollege\b",
+        r"\bschool\b",
+        r"\bhospital\b",
+        r"\bmunicipality\b",
+        r"\bcorporation\b",
+        r"\bpolice\b",
+        r"\bhighway\b",
+        r"\b\(film\)\b",
+        r"\b\(song\)\b",
+        r"\b\(album\)\b",
+        r"\b\(tv series\)\b",
+        r"\b\(novel\)\b",
+        r"\bpin code\b",
+        r"\bkingdom of\b",
+    ]
+]
+
+
+def _is_noisy_wiki_title(title: str) -> bool:
+    return any(p.search(title) for p in _NOISY_WIKI_TITLE_PATTERNS)
 
 _BLOCKED_IMAGE_PATTERNS = [
     re.compile(p, re.IGNORECASE)
@@ -52,6 +94,7 @@ _IMAGE_CACHE_MAX_SIZE = 500
 
 def clear_image_cache() -> None:
     _IMAGE_CACHE.clear()
+    _FAMOUS_PLACES_CACHE.clear()
 
 
 def _cache_get(key: str) -> Optional[Dict[str, Any]]:
@@ -94,7 +137,7 @@ def _extract_tokens(text: str) -> List[str]:
 
 
 async def _fetch_unsplash(client: httpx.AsyncClient, query: str, raw_query: str, raw_dest: str) -> Optional[Dict[str, Any]]:
-    if not is_configured_key(settings.UNSPLASH_ACCESS_KEY):
+    if not _is_key_set(settings.UNSPLASH_ACCESS_KEY):
         return None
     try:
         resp = await client.get(
@@ -142,7 +185,7 @@ async def _fetch_unsplash(client: httpx.AsyncClient, query: str, raw_query: str,
 
 
 async def _fetch_pexels(client: httpx.AsyncClient, query: str, raw_query: str, raw_dest: str) -> Optional[Dict[str, Any]]:
-    if not is_configured_key(settings.PEXELS_API_KEY):
+    if not _is_key_set(settings.PEXELS_API_KEY):
         return None
     try:
         resp = await client.get(
@@ -188,6 +231,52 @@ async def _fetch_pexels(client: httpx.AsyncClient, query: str, raw_query: str, r
         return None
 
 
+async def _fetch_wiki_exact_title(
+    client: httpx.AsyncClient,
+    title_query: str,
+    headers: Dict[str, str],
+) -> Optional[Dict[str, Any]]:
+    """Fetches the canonical Wikipedia article hero photo directly (avoids random search hits)."""
+    resp = await client.get(
+        "https://en.wikipedia.org/w/api.php",
+        params={
+            "action": "query",
+            "titles": title_query,
+            "redirects": 1,
+            "prop": "pageimages|extracts|info",
+            "inprop": "url",
+            "exintro": 1,
+            "explaintext": 1,
+            "exchars": 240,
+            "piprop": "thumbnail|original",
+            "pithumbsize": 1280,
+            "format": "json",
+        },
+        headers=headers,
+    )
+    if resp.status_code != 200:
+        return None
+    pages = list((resp.json().get("query") or {}).get("pages", {}).values())
+    for page in pages:
+        if page.get("missing") is not None:
+            continue
+        title = str(page.get("title", ""))
+        if _is_noisy_wiki_title(title):
+            continue
+        thumb = (page.get("thumbnail") or {}).get("source") or (page.get("original") or {}).get("source")
+        if not _is_valid_photo_url(thumb):
+            continue
+        page_url = page.get("fullurl") or f"https://en.wikipedia.org/wiki/{title.replace(' ', '_')}"
+        return {
+            "title": title,
+            "image_url": thumb,
+            "description": str(page.get("extract", "")),
+            "source_url": page_url,
+            "attribution": f"Wikimedia Commons / Wikipedia ({title})",
+        }
+    return None
+
+
 async def _fetch_wikimedia(
     client: httpx.AsyncClient,
     unique_candidates: List[str],
@@ -199,6 +288,27 @@ async def _fetch_wikimedia(
     wiki_url = "https://en.wikipedia.org/w/api.php"
     headers = {"User-Agent": "VoyagerTravelVoiceAI/2.0 (https://github.com/princek34/Travel-Voice-AI-Agent)"}
 
+    # 1. Exact canonical Wikipedia article lookup FIRST (returns the iconic city/landmark photo!)
+    exact_titles = [raw_query]
+    cleaned = _clean_place_query(raw_query)
+    if cleaned and cleaned.lower() != raw_query.lower():
+        exact_titles.append(cleaned)
+    for t_cand in exact_titles:
+        exact = await _fetch_wiki_exact_title(client, t_cand, headers)
+        if exact:
+            return {
+                "query": raw_query,
+                "destination": raw_dest or None,
+                "title": exact["title"],
+                "image_url": exact["image_url"],
+                "source": "wikimedia_commons",
+                "source_url": exact["source_url"],
+                "attribution": exact["attribution"],
+                "is_verified": True,
+                "top_sights": [exact],
+            }
+
+    # 2. Fallback relevance-filtered Wikipedia search
     for search_term in unique_candidates:
         params = {
             "action": "query",
@@ -233,7 +343,7 @@ async def _fetch_wikimedia(
             extract = str(page.get("extract", ""))
             combined = f"{title_lower} {extract.lower()}"
 
-            if "disambiguation" in title_lower or title_lower.startswith("list of "):
+            if _is_noisy_wiki_title(title):
                 continue
 
             if dest_tokens and not any(tok in combined for tok in dest_tokens):
@@ -305,8 +415,8 @@ async def resolve_place_image(
     # Respect offline/disabled live free API toggle when no keyed image API is set
     if (
         not settings.PREFER_LIVE_FREE_APIS
-        and not is_configured_key(settings.UNSPLASH_ACCESS_KEY)
-        and not is_configured_key(settings.PEXELS_API_KEY)
+        and not _is_key_set(settings.UNSPLASH_ACCESS_KEY)
+        and not _is_key_set(settings.PEXELS_API_KEY)
     ):
         return {
             "query": raw_query,
@@ -380,18 +490,187 @@ async def resolve_place_image(
     }
 
 
+_FAMOUS_PLACES_CACHE: Dict[str, tuple[float, List[Dict[str, Any]]]] = {}
+
+
+async def _suggest_famous_places_via_gemini(destination: str, max_items: int = 6) -> List[Dict[str, str]]:
+    """
+    Uses the configured Gemini API key to identify the canonical most famous tourist places
+    and iconic cultural experiences (e.g., forts, lakes, desert dunes, traditional folk dance)
+    for ANY searched city (even with minor typos).
+    """
+    if not _is_key_set(settings.GEMINI_API_KEY) or not settings.PREFER_LIVE_FREE_APIS:
+        return []
+    prompt = (
+        f"For the travel destination '{destination}', list the {max_items} most famous real tourist landmarks "
+        f"and iconic cultural/visual experiences (include signature monuments, nature/desert/beach, and famous local folk dance or festival if applicable). "
+        f"Use exact Wikipedia article titles when possible so photos match accurately. "
+        f'Return ONLY valid JSON array of objects with keys "name" and "tag" (2-3 word label), e.g.: '
+        f'[{{"name": "Jaisalmer Fort", "tag": "Golden Fort"}}, {{"name": "Kalbelia", "tag": "Desert Folk Dance"}}]'
+    )
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.GEMINI_MODEL}:generateContent"
+    headers = {"x-goog-api-key": settings.GEMINI_API_KEY, "Content-Type": "application/json"}
+    payload = {
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 400},
+    }
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            res = await client.post(url, json=payload, headers=headers)
+            if res.status_code != 200:
+                return []
+            parts = ((res.json().get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
+            raw = "".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
+            m = re.search(r"\[[\s\S]*\]", raw)
+            if not m:
+                return []
+            items = json.loads(m.group(0))
+            if not isinstance(items, list):
+                return []
+            out: List[Dict[str, str]] = []
+            for it in items:
+                if isinstance(it, dict) and str(it.get("name", "")).strip():
+                    out.append({
+                        "name": str(it["name"]).strip()[:80],
+                        "tag": str(it.get("tag") or "Famous Sight").strip()[:32],
+                    })
+            return out[:max_items]
+    except Exception as exc:
+        logger.debug(f"Gemini famous places suggestion failed for '{destination}': {exc}")
+        return []
+
+
+async def resolve_famous_places(destination: str, max_items: int = 6) -> List[Dict[str, Any]]:
+    """
+    Returns up to `max_items` most famous tourist landmarks & cultural experiences
+    for ANY destination with verified, unique location-matched photos.
+    """
+    clean_dest = (destination or "").strip()
+    if len(clean_dest) < 2:
+        return []
+
+    if (
+        not settings.PREFER_LIVE_FREE_APIS
+        and not _is_key_set(settings.UNSPLASH_ACCESS_KEY)
+        and not _is_key_set(settings.PEXELS_API_KEY)
+    ):
+        return []
+
+    cache_key = clean_dest.lower()
+    cached = _FAMOUS_PLACES_CACHE.get(cache_key)
+    if cached and (time.time() - cached[0]) < _IMAGE_CACHE_TTL_SEC:
+        return cached[1]
+
+    # 1. Gather candidate famous landmark names (Gemini + RAG KB if indexed)
+    candidates: List[Dict[str, str]] = []
+    seen_names: set[str] = set()
+
+    def _add_candidate(name: str, tag: str):
+        key = name.strip().lower()
+        if key and key not in seen_names:
+            seen_names.add(key)
+            candidates.append({"name": name.strip(), "tag": tag.strip()})
+
+    gemini_items = await _suggest_famous_places_via_gemini(clean_dest, max_items=max_items + 2)
+    for g in gemini_items:
+        _add_candidate(g["name"], g["tag"])
+
+    if len(candidates) < max_items:
+        try:
+            from backend.app.agents.rag import DestinationKnowledgeEngine
+            grounded = DestinationKnowledgeEngine.get_grounded_or_inferred(clean_dest)
+            if grounded.country != "Global":
+                for att in grounded.must_visit_attractions:
+                    _add_candidate(att.get("title", ""), str(att.get("category", "Famous Sight")).title())
+        except Exception:
+            pass
+
+    # 2. Always add Wikipedia tourist attractions search if we still need candidates
+    if len(candidates) < max_items:
+        headers = {"User-Agent": "VoyagerTravelVoiceAI/2.0 (https://github.com/princek34/Travel-Voice-AI-Agent)"}
+        try:
+            async with httpx.AsyncClient(timeout=4.5) as client:
+                resp = await client.get(
+                    "https://en.wikipedia.org/w/api.php",
+                    params={
+                        "action": "query",
+                        "generator": "search",
+                        "gsrsearch": f"{clean_dest} tourist attractions",
+                        "gsrlimit": 10,
+                        "prop": "pageimages|info",
+                        "inprop": "url",
+                        "piprop": "thumbnail",
+                        "pithumbsize": 1000,
+                        "format": "json",
+                    },
+                    headers=headers,
+                )
+                if resp.status_code == 200:
+                    pages = sorted(
+                        (resp.json().get("query") or {}).get("pages", {}).values(),
+                        key=lambda p: p.get("index", 999),
+                    )
+                    for page in pages:
+                        title = str(page.get("title", ""))
+                        if _is_noisy_wiki_title(title):
+                            continue
+                        thumb = (page.get("thumbnail") or {}).get("source")
+                        if _is_valid_photo_url(thumb):
+                            _add_candidate(title, "Top Attraction")
+        except Exception as exc:
+            logger.debug(f"Wikipedia famous-places search failed for '{clean_dest}': {exc}")
+
+    # 3. Resolve verified, unique photo per landmark concurrently
+    slice_cands = candidates[: max_items + 2]
+    resolved_imgs = await asyncio.gather(
+        *(resolve_place_image(c["name"], destination=clean_dest, timeout_seconds=3.5) for c in slice_cands),
+        return_exceptions=True,
+    )
+
+    landmarks: List[Dict[str, Any]] = []
+    used_urls: set[str] = set()
+    for cand, img_res in zip(slice_cands, resolved_imgs):
+        if not isinstance(img_res, dict) or not img_res.get("image_url"):
+            continue
+        url = img_res["image_url"]
+        if url in used_urls:
+            continue
+        used_urls.add(url)
+        landmarks.append({
+            "name": cand["name"],
+            "title": img_res.get("title") or cand["name"],
+            "tag": cand["tag"],
+            "image_url": url,
+            "source": img_res.get("source"),
+            "source_url": img_res.get("source_url"),
+            "attribution": img_res.get("attribution"),
+            "is_verified": bool(img_res.get("is_verified")),
+        })
+        if len(landmarks) >= max_items:
+            break
+
+    if landmarks:
+        if len(_FAMOUS_PLACES_CACHE) >= _IMAGE_CACHE_MAX_SIZE:
+            oldest = min(_FAMOUS_PLACES_CACHE.items(), key=lambda kv: kv[1][0])[0]
+            _FAMOUS_PLACES_CACHE.pop(oldest, None)
+        _FAMOUS_PLACES_CACHE[cache_key] = (time.time(), landmarks)
+
+    return landmarks
+
+
 async def enrich_itinerary_images(itinerary_dict: Dict[str, Any]) -> Dict[str, Any]:
     """
     Concurrently enriches an itinerary dict with verified location-matched image URLs
-    for the hero destination and every scheduled activity.
+    for the hero destination, most famous tourist landmarks/cultural highlights, and every scheduled activity.
     """
     dest = str(itinerary_dict.get("destination") or "").strip()
     if not dest:
         return itinerary_dict
 
-    tasks: List[tuple[str, Any]] = []
-    # Hero image
-    tasks.append(("hero", resolve_place_image(dest, destination=dest, timeout_seconds=3.0)))
+    tasks: List[tuple[str, Any]] = [
+        ("hero", resolve_place_image(dest, destination=dest, timeout_seconds=3.5)),
+        ("famous", resolve_famous_places(dest, max_items=6)),
+    ]
 
     act_refs: List[Dict[str, Any]] = []
     for day in itinerary_dict.get("days") or []:
@@ -412,8 +691,20 @@ async def enrich_itinerary_images(itinerary_dict: Dict[str, Any]) -> Dict[str, A
         itinerary_dict["image_attribution"] = hero_res.get("attribution")
         itinerary_dict["image_verified"] = bool(hero_res.get("is_verified"))
 
+    # Apply famous landmarks gallery
+    famous_res = results[1] if len(results) > 1 else None
+    if isinstance(famous_res, list) and famous_res:
+        itinerary_dict["top_landmarks"] = famous_res
+        # If hero wasn't resolved directly, promote the #1 iconic landmark photo as hero!
+        if not itinerary_dict.get("image_url"):
+            top = famous_res[0]
+            itinerary_dict["image_url"] = top["image_url"]
+            itinerary_dict["image_source"] = top.get("source")
+            itinerary_dict["image_attribution"] = top.get("attribution")
+            itinerary_dict["image_verified"] = bool(top.get("is_verified"))
+
     # Apply activities
-    for act, res in zip(act_refs, results[1:]):
+    for act, res in zip(act_refs, results[2:]):
         if isinstance(res, dict) and res.get("image_url"):
             act["image_url"] = res["image_url"]
             act["image_source"] = res.get("source")

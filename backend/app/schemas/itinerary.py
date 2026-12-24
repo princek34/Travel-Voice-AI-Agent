@@ -70,6 +70,7 @@ class ItinerarySchema(BaseModel):
     image_source: Optional[str] = Field(default=None, description="Hero image provider source")
     image_attribution: Optional[str] = Field(default=None, description="Hero image attribution")
     image_verified: Optional[bool] = Field(default=None, description="True if hero image verified via image API")
+    top_landmarks: List[Dict[str, Any]] = Field(default_factory=list, description="Most famous sights and cultural highlights with verified images")
     verification_status: Optional[str] = Field(default=None, description="live_verified | mixed | reference_estimate")
     data_sources: List[Dict[str, Any]] = Field(default_factory=list, description="Provenance metadata for tools used")
     last_updated: Optional[str] = Field(default=None, description="UTC ISO timestamp of last generation")

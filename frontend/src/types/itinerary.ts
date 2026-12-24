@@ -65,6 +65,16 @@ export interface Itinerary {
   image_source?: string;
   image_attribution?: string;
   image_verified?: boolean;
+  top_landmarks?: Array<{
+    name: string;
+    title?: string;
+    tag?: string;
+    image_url: string;
+    source?: string;
+    source_url?: string;
+    attribution?: string;
+    is_verified?: boolean;
+  }>;
   verification_status?: "live_verified" | "mixed" | "reference_estimate" | string;
   data_sources?: DataSourceInfo[];
   last_updated?: string;

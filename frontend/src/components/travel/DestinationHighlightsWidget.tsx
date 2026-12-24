@@ -66,9 +66,16 @@ interface RAGDestinationData {
   verification_note?: string;
   verification_links?: {
     hotels?: string;
+    dharamshala?: string;
     flights?: string;
     maps?: string;
     info?: string;
+  };
+  stay_overview?: {
+    cheapest_per_night: number;
+    comfort_per_night: number;
+    luxury_per_night: number;
+    local_shraddhalu_search_url?: string;
   };
 }
 
@@ -102,6 +109,7 @@ export const DestinationHighlightsWidget: React.FC<DestinationHighlightsWidgetPr
   totalBudget,
 }) => {
   const [activeTab, setActiveTab] = useState<"places" | "langar" | "hotels" | "travel" | "intel">("places");
+  const [hotelTierFilter, setHotelTierFilter] = useState<"all" | "shraddhalu" | "mid" | "luxury">("all");
   const [ragData, setRagData] = useState<RAGDestinationData | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
 
@@ -353,70 +361,167 @@ export const DestinationHighlightsWidget: React.FC<DestinationHighlightsWidgetPr
         </div>
       )}
 
-      {/* Tab 3: Recommended Stays & Hotels */}
-      {activeTab === "hotels" && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          {hotels.map((hotel, idx) => (
-            <div
-              key={idx}
-              className="rounded-xl bg-bg-elevated/50 border border-border-subtle hover:border-amber-400/40 transition-all overflow-hidden flex flex-col justify-between"
-            >
-              <div className="h-28 w-full relative overflow-hidden">
-                <DynamicPlaceImage
-                  query={hotel.name}
-                  destination={destination}
-                  fallbackCategory="hotel"
-                  alt={hotel.name}
-                  className="w-full h-full object-cover"
-                />
-                <div className="absolute top-2 right-2">
-                  <Badge variant="gold">
-                    <Star className="w-2.5 h-2.5 fill-current inline mr-0.5" />
-                    {hotel.rating}
-                  </Badge>
-                </div>
-              </div>
+      {/* Tab 3: Recommended Stays & Hotels (Shraddhalu/Cheapest -> Comfort -> Luxury) */}
+      {activeTab === "hotels" && (() => {
+        const classifyHotel = (h: { name: string; type: string; price_per_night_usd: number }) => {
+          const low = `${h.name} ${h.type}`.toLowerCase();
+          if (/(dharamshala|ashram|yatri|sarai|trust|pilgrim|niwas|bhakta|camp|avas)/.test(low)) {
+            return { key: "shraddhalu" as const, label: "🙏 Shraddhalu / Pilgrim", badge: "bg-emerald-950/80 text-emerald-300 border-emerald-600/50" };
+          }
+          if (h.price_per_night_usd <= 25) {
+            return { key: "shraddhalu" as const, label: "💰 Cheapest / Budget", badge: "bg-emerald-950/80 text-emerald-300 border-emerald-600/50" };
+          }
+          if (h.price_per_night_usd >= 90) {
+            return { key: "luxury" as const, label: "👑 Luxury / 5★", badge: "bg-amber-950/80 text-amber-300 border-amber-500/50" };
+          }
+          return { key: "mid" as const, label: "🏨 Comfort / Mid-Range", badge: "bg-sky-950/80 text-sky-300 border-sky-600/50" };
+        };
 
-              <div className="p-3 flex-1 flex flex-col justify-between">
-                <div>
-                  <span className="text-[10px] font-semibold text-amber-300 uppercase tracking-wider block mb-0.5">
-                    {hotel.type}
+        const sortedHotels = [...hotels].sort((a, b) => a.price_per_night_usd - b.price_per_night_usd);
+        const filteredHotels = sortedHotels.filter((h) =>
+          hotelTierFilter === "all" ? true : classifyHotel(h).key === hotelTierFilter
+        );
+
+        return (
+          <div className="space-y-3">
+            {/* Stay Tier Price Comparison Strip */}
+            {ragData?.stay_overview && (
+              <div className="grid grid-cols-3 gap-2 text-xs">
+                <div className="p-2.5 rounded-xl bg-emerald-950/30 border border-emerald-700/40">
+                  <span className="text-[10px] text-emerald-300 block font-medium">🙏 Cheapest / Shraddhalu</span>
+                  <span className="font-mono font-bold text-text-primary">
+                    ~{currency} {ragData.stay_overview.cheapest_per_night.toLocaleString()}
+                    <span className="text-[10px] font-normal text-text-muted"> /n</span>
                   </span>
-                  <h4 className="text-xs font-bold text-text-primary font-display">
-                    {hotel.name}
-                  </h4>
-                  <p className="text-[11px] text-text-muted mt-1 leading-snug">
-                    {hotel.desc}
-                  </p>
                 </div>
-
-                <div className="mt-3 pt-2 border-t border-border-subtle/50 space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span className="font-mono text-xs font-bold text-accent-coral">
-                        {convertFromUsd(hotel.price_per_night_usd, currency)}
-                      </span>
-                      <span className="text-[10px] text-text-muted"> / night</span>
-                    </div>
-                    <span className="text-[10px] font-mono text-text-muted">
-                      ~{convertFromUsd(hotel.price_per_night_usd * Math.max(1, totalDays), currency)} ({totalDays}n)
-                    </span>
-                  </div>
-                  <a
-                    href={`https://www.booking.com/searchresults.html?ss=${encodeURIComponent(`${hotel.name} ${destination}`)}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-[10px] text-accent-cyan hover:underline flex items-center gap-1"
-                  >
-                    <span>Verify live rates on Booking.com</span>
-                    <ExternalLink className="w-2.5 h-2.5" />
-                  </a>
+                <div className="p-2.5 rounded-xl bg-sky-950/30 border border-sky-700/40">
+                  <span className="text-[10px] text-sky-300 block font-medium">🏨 Comfort / Family</span>
+                  <span className="font-mono font-bold text-text-primary">
+                    ~{currency} {ragData.stay_overview.comfort_per_night.toLocaleString()}
+                    <span className="text-[10px] font-normal text-text-muted"> /n</span>
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-amber-950/30 border border-amber-700/40">
+                  <span className="text-[10px] text-amber-300 block font-medium">👑 Luxury / 5★</span>
+                  <span className="font-mono font-bold text-text-primary">
+                    ~{currency} {ragData.stay_overview.luxury_per_night.toLocaleString()}
+                    <span className="text-[10px] font-normal text-text-muted"> /n</span>
+                  </span>
                 </div>
               </div>
+            )}
+
+            {/* Filter Pills + Local Dharamshala Map Link */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1 flex-wrap">
+                {(
+                  [
+                    { id: "all", label: "All Stays" },
+                    { id: "shraddhalu", label: "🙏 Shraddhalu / Cheapest" },
+                    { id: "mid", label: "🏨 Comfort" },
+                    { id: "luxury", label: "👑 Luxury" },
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setHotelTierFilter(t.id)}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold border transition-colors ${
+                      hotelTierFilter === t.id
+                        ? "bg-amber-500 text-bg-primary border-amber-400"
+                        : "bg-bg-elevated text-text-secondary border-border-subtle hover:text-text-primary"
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
+              {(ragData?.stay_overview?.local_shraddhalu_search_url || ragData?.verification_links?.dharamshala) && (
+                <a
+                  href={ragData?.stay_overview?.local_shraddhalu_search_url || ragData?.verification_links?.dharamshala}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[10px] font-semibold text-emerald-300 hover:underline flex items-center gap-1"
+                >
+                  <span>Find Dharamshala & Local Pilgrim Stays</span>
+                  <ExternalLink className="w-2.5 h-2.5" />
+                </a>
+              )}
             </div>
-          ))}
-        </div>
-      )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {(filteredHotels.length > 0 ? filteredHotels : sortedHotels).map((hotel, idx) => {
+                const tierInfo = classifyHotel(hotel);
+                return (
+                  <div
+                    key={idx}
+                    className="rounded-xl bg-bg-elevated/50 border border-border-subtle hover:border-amber-400/40 transition-all overflow-hidden flex flex-col justify-between"
+                  >
+                    <div className="h-28 w-full relative overflow-hidden">
+                      <DynamicPlaceImage
+                        query={hotel.name}
+                        destination={destination}
+                        fallbackCategory="hotel"
+                        alt={hotel.name}
+                        className="w-full h-full object-cover"
+                      />
+                      <div className="absolute top-2 left-2">
+                        <span className={`text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded border backdrop-blur-sm ${tierInfo.badge}`}>
+                          {tierInfo.label}
+                        </span>
+                      </div>
+                      <div className="absolute top-2 right-2">
+                        <Badge variant="gold">
+                          <Star className="w-2.5 h-2.5 fill-current inline mr-0.5" />
+                          {hotel.rating}
+                        </Badge>
+                      </div>
+                    </div>
+
+                    <div className="p-3 flex-1 flex flex-col justify-between">
+                      <div>
+                        <span className="text-[10px] font-semibold text-amber-300 uppercase tracking-wider block mb-0.5">
+                          {hotel.type}
+                        </span>
+                        <h4 className="text-xs font-bold text-text-primary font-display">
+                          {hotel.name}
+                        </h4>
+                        <p className="text-[11px] text-text-muted mt-1 leading-snug">
+                          {hotel.desc}
+                        </p>
+                      </div>
+
+                      <div className="mt-3 pt-2 border-t border-border-subtle/50 space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <span className="font-mono text-xs font-bold text-accent-coral">
+                              {convertFromUsd(hotel.price_per_night_usd, currency)}
+                            </span>
+                            <span className="text-[10px] text-text-muted"> / night</span>
+                          </div>
+                          <span className="text-[10px] font-mono text-text-muted">
+                            ~{convertFromUsd(hotel.price_per_night_usd * Math.max(1, totalDays), currency)} ({totalDays}n)
+                          </span>
+                        </div>
+                        <a
+                          href={`https://www.booking.com/searchresults.html?ss=${encodeURIComponent(`${hotel.name} ${destination}`)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[10px] text-accent-cyan hover:underline flex items-center gap-1"
+                        >
+                          <span>Verify live rates on Booking.com</span>
+                          <ExternalLink className="w-2.5 h-2.5" />
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Tab 4: Travel & Transit Advice */}
       {activeTab === "travel" && (
