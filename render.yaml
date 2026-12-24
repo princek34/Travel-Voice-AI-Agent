@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: voyager-ai-travel-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-flash-lite-latest
+      - key: PREFER_LIVE_FREE_APIS
+        value: "true"
+      - key: MAX_CONVERSATION_HISTORY_TURNS
+        value: "40"
+      - key: SECRET_KEY
+        generateValue: true

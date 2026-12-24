@@ -6,8 +6,11 @@ from httpx import AsyncClient
 async def test_root_endpoint(client: AsyncClient):
     response = await client.get("/")
     assert response.status_code == 200
-    data = response.json()
-    assert data["status"] == "operational"
+    if "application/json" in response.headers.get("content-type", ""):
+        data = response.json()
+        assert data["status"] == "operational"
+    else:
+        assert "Voyager AI" in response.text
 
 
 @pytest.mark.asyncio

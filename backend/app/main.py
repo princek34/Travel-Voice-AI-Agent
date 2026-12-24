@@ -11,7 +11,8 @@ if _REPO_ROOT not in sys.path:
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from backend.app.core.config import settings
 from backend.app.core.database import engine, init_db
@@ -82,8 +83,17 @@ app.include_router(api_v1_router, prefix=settings.API_V1_STR)
 app.include_router(ws_router)
 
 
+# Single-link app serving: serve built React PWA (`frontend/dist`) when present
+_FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+if (_FRONTEND_DIST / "assets").is_dir():
+    app.mount("/assets", StaticFiles(directory=str(_FRONTEND_DIST / "assets")), name="frontend-assets")
+
+
 @app.get("/", tags=["Root"])
 async def root():
+    index_file = _FRONTEND_DIST / "index.html"
+    if index_file.is_file():
+        return FileResponse(str(index_file))
     return {
         "app": settings.APP_NAME,
         "version": "1.0.0",
@@ -91,6 +101,24 @@ async def root():
         "docs": "/docs" if settings.DEBUG else "disabled in production",
         "api_v1": settings.API_V1_STR
     }
+
+
+@app.get("/{full_path:path}", include_in_schema=False)
+async def serve_spa(full_path: str):
+    if full_path.startswith(("api/", "ws/", "docs", "redoc", "openapi.json")):
+        return JSONResponse(status_code=404, content={"detail": "Not found"})
+    if _FRONTEND_DIST.is_dir():
+        candidate = (_FRONTEND_DIST / full_path).resolve()
+        try:
+            candidate.relative_to(_FRONTEND_DIST.resolve())
+        except ValueError:
+            return JSONResponse(status_code=404, content={"detail": "Not found"})
+        if full_path and candidate.is_file():
+            return FileResponse(str(candidate))
+        index_file = _FRONTEND_DIST / "index.html"
+        if index_file.is_file():
+            return FileResponse(str(index_file))
+    return JSONResponse(status_code=404, content={"detail": "Not found"})
 
 
 if __name__ == "__main__":

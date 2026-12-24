@@ -6,7 +6,16 @@ const getApiBase = (): string => {
   const env = (import.meta as any).env || {};
   const envApiUrl = (env.VITE_API_BASE_URL || env.VITE_API_URL) as string | undefined;
   if (envApiUrl && envApiUrl.trim()) {
-    return envApiUrl.replace(/\/$/, "");
+    const cleaned = envApiUrl.replace(/\/$/, "");
+    // Guard: never point remote testers' browsers at localhost:8000 when deployed!
+    const isEnvLocal = /localhost|127\.0\.0\.1/.test(cleaned);
+    const isPageRemote =
+      typeof window !== "undefined" &&
+      window.location.hostname !== "localhost" &&
+      window.location.hostname !== "127.0.0.1";
+    if (!(isEnvLocal && isPageRemote)) {
+      return cleaned;
+    }
   }
   return "/api/v1";
 };
