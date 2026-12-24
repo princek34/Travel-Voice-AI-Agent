@@ -86,20 +86,32 @@
 - Node.js 18+ and npm
 - PostgreSQL & Redis (optional; SQLite & in-memory cache active by default)
 
-### 2. Backend Setup
+### 2. Backend Setup (Run from the **project root**, NOT inside `backend/`)
 ```bash
-# 1. Create and activate virtual environment
+# 1. Create virtual environment (only once)
 python -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
 
-# 2. Install dependencies
-pip install -r requirements.txt
+# 2. Activate virtual environment
+#    Windows PowerShell:  .\.venv\Scripts\Activate.ps1
+#    Windows CMD:         .venv\Scripts\activate.bat
+#    macOS / Linux:       source .venv/bin/activate
+#    (Note: "python -m env activate" is NOT a valid command.)
 
-# 3. Copy environment configuration
+# 3. Install dependencies into .venv
+python -m pip install -r backend/requirements.txt
+
+# 4. Copy environment configuration
 cp .env.example .env
 
-# 4. Run the FastAPI development server
-uvicorn backend.app.main:app --reload --port 8000
+# 5. Run the FastAPI development server from the project root
+python -m uvicorn backend.app.main:app --reload --port 8000
+```
+Or launch both backend + frontend together with one command:
+```bash
+# Windows batch launcher
+start_dev.bat
+# OR cross-platform Python launcher
+.venv\Scripts\python.exe run.py
 ```
 API Documentation is available at: `http://localhost:8000/docs`
 

@@ -45,13 +45,13 @@ export function useSpeechSynthesis() {
   const speak = useCallback(
     (text: string, onEnd?: () => void) => {
       if (isMutedRef.current || !text.trim()) {
-        if (voiceStateRef.current === "SPEAKING") setVoiceState("IDLE");
+        setVoiceState("IDLE");
         if (onEnd) onEnd();
         return;
       }
 
       if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-        if (voiceStateRef.current === "SPEAKING") setVoiceState("IDLE");
+        setVoiceState("IDLE");
         if (onEnd) onEnd();
         return;
       }

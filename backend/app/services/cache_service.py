@@ -17,7 +17,7 @@ class CacheService:
         self._memory_cache: Dict[str, tuple[Any, float]] = {}
         self._redis_client = None
 
-        if settings.REDIS_URL and settings.REDIS_URL != "redis://localhost:6379/0":
+        if settings.REDIS_ENABLED and settings.REDIS_URL:
             try:
                 import redis
                 self._redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)

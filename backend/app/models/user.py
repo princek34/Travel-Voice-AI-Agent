@@ -18,7 +18,13 @@ class User(Base, UUIDMixin, TimestampMixin):
     __tablename__ = "users"
 
     email: Mapped[Optional[str]] = mapped_column(String(255), unique=True, index=True, nullable=True)
+    phone_number: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     full_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    avatar_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    home_city: Mapped[Optional[str]] = mapped_column(String(100), default="New Delhi", nullable=True)
+    hashed_password: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    is_verified: Mapped[bool] = mapped_column(default=False, nullable=False)
+    otp_code: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
     is_guest: Mapped[bool] = mapped_column(default=False, nullable=False)
 
     # Relationships

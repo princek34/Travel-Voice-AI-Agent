@@ -97,6 +97,7 @@ async def test_orchestrator_error_handling_resilience():
     error_provider = ErrorThrowingProvider()
     orchestrator = AgentOrchestrator(provider=error_provider)
 
+    # 1. Trip planning with error provider
     req = ChatTurnRequest(
         message="Plan a trip to Rome",
         is_voice=True,
@@ -108,3 +109,17 @@ async def test_orchestrator_error_handling_resilience():
     assert len(response.visual_content) > 0
     assert len(response.spoken_text) > 0
     assert len(response.spoken_text.split()) <= 45
+
+    # 2. Greeting with error provider
+    greet_req = ChatTurnRequest(message="hello")
+    greet_res = await orchestrator.process_turn(greet_req)
+    assert isinstance(greet_res, ChatTurnResponse)
+    assert len(greet_res.visual_content) > 0
+    assert len(greet_res.spoken_text) > 0
+
+    # 3. Modification with error provider
+    mod_req = ChatTurnRequest(message="make day 1 less hectic")
+    mod_res = await orchestrator.process_turn(mod_req)
+    assert isinstance(mod_res, ChatTurnResponse)
+    assert len(mod_res.visual_content) > 0
+    assert len(mod_res.spoken_text) > 0

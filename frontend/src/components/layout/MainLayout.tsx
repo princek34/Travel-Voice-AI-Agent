@@ -2,6 +2,9 @@ import React, { useState } from "react";
 import { Header } from "./Header";
 import { Sidebar } from "./Sidebar";
 import { StatusBar } from "./StatusBar";
+import { UserProfileModal } from "./UserProfileModal";
+import { AuthModal } from "../auth/AuthModal";
+import { useTripStore } from "../../store/tripStore";
 import { ChatStream } from "../chat/ChatStream";
 import { ChatInput } from "../chat/ChatInput";
 import { ItineraryView } from "../itinerary/ItineraryView";
@@ -83,6 +86,15 @@ export const MainLayout: React.FC = () => {
 
         {/* Bottom System Status Bar */}
         <StatusBar />
+
+        {/* User Profile & Passport Modal */}
+        <UserProfileModal />
+
+        {/* User Registration & OTP Auth Modal */}
+        <AuthModal
+          isOpen={useTripStore((state) => state.isAuthModalOpen)}
+          onClose={() => useTripStore.getState().setAuthModalOpen(false)}
+        />
       </div>
     </div>
   );

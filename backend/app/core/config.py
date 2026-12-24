@@ -1,18 +1,22 @@
 from __future__ import annotations
 
+import json
 import os
+from pathlib import Path
 from typing import List, Optional, Union
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 class Settings(BaseSettings):
     """
     Central Application Settings & Environment Configurations.
-    Loaded automatically from .env in backend/ or root directory.
+    Loaded automatically from .env in repo root or backend/ directory.
     """
     model_config = SettingsConfigDict(
-        env_file=(".env", "../.env"),
+        env_file=(str(_REPO_ROOT / ".env"), str(_REPO_ROOT / "backend" / ".env")),
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False
@@ -28,16 +32,36 @@ class Settings(BaseSettings):
     SECRET_KEY: str = "dev-secret-key-change-in-production-32-chars-min"
 
     # CORS
-    CORS_ORIGINS: Union[str, List[str]] = ["http://localhost:5173", "http://localhost:3000", "http://127.0.0.1:5173"]
+    CORS_ORIGINS: Union[str, List[str]] = [
+        "http://localhost:5173",
+        "http://localhost:5174",
+        "http://localhost:3000",
+        "http://localhost:4173",
+        "http://localhost:8000",
+        "http://127.0.0.1:5173",
+        "http://127.0.0.1:5174",
+        "http://127.0.0.1:3000",
+        "http://127.0.0.1:4173",
+        "http://127.0.0.1:8000",
+    ]
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
     def assemble_cors_origins(cls, v: Union[str, List[str]]) -> List[str]:
-        if isinstance(v, str) and not v.startswith("["):
-            return [i.strip() for i in v.split(",") if i.strip()]
+        if isinstance(v, str):
+            stripped = v.strip()
+            if stripped.startswith("["):
+                try:
+                    parsed = json.loads(stripped)
+                    if isinstance(parsed, list):
+                        return [str(i).strip() for i in parsed if str(i).strip()]
+                except json.JSONDecodeError:
+                    pass
+            else:
+                return [i.strip() for i in stripped.split(",") if i.strip()]
         elif isinstance(v, list):
-            return v
-        return ["http://localhost:5173", "http://localhost:3000"]
+            return [str(i).strip() for i in v if str(i).strip()]
+        return ["http://localhost:5173", "http://localhost:3000", "http://127.0.0.1:5173"]
 
     # AI & LLM Providers
     LLM_PROVIDER: str = "openai"  # openai | gemini | anthropic | groq | ollama
@@ -75,7 +99,17 @@ class Settings(BaseSettings):
     EXCHANGERATE_API_KEY: Optional[str] = None
 
     # Database
-    DATABASE_URL: str = "sqlite+aiosqlite:///./travel_voice_ai.db"
+    DATABASE_URL: str = "sqlite+aiosqlite:///./travel_voice.db"
+
+    @field_validator("DATABASE_URL", mode="after")
+    @classmethod
+    def resolve_relative_sqlite_url(cls, v: str) -> str:
+        prefix = "sqlite+aiosqlite:///./"
+        if v.startswith(prefix):
+            rel_path = v[len(prefix):]
+            abs_path = (_REPO_ROOT / rel_path).resolve()
+            return f"sqlite+aiosqlite:///{abs_path.as_posix()}"
+        return v
     POSTGRES_USER: Optional[str] = None
     POSTGRES_PASSWORD: Optional[str] = None
     POSTGRES_DB: Optional[str] = None

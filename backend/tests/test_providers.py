@@ -72,7 +72,12 @@ def test_provider_factory():
     assert p_openai.model == "gpt-4o-mini"
 
     # Test gemini configuration
-    p_gemini = get_llm_provider("gemini", custom_settings=custom_cfg)
+    gemini_cfg = Settings(
+        LLM_PROVIDER="gemini",
+        GEMINI_API_KEY="sk-test-gemini-key",
+        GEMINI_MODEL="gemini-1.5-flash",
+    )
+    p_gemini = get_llm_provider("gemini", custom_settings=gemini_cfg)
     assert isinstance(p_gemini, GeminiProvider)
 
     # Test unknown provider fallback

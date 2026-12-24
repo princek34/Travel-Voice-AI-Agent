@@ -24,6 +24,7 @@ class TravelIntent(str, Enum):
     MAPS_LOCATION_QUERY = "MAPS_LOCATION_QUERY"
     ITINERARY_CREATE = "ITINERARY_CREATE"
     ITINERARY_UPDATE = "ITINERARY_UPDATE"
+    ITINERARY_MODIFY = "ITINERARY_MODIFY"
     ITINERARY_DELETE = "ITINERARY_DELETE"
     TRIP_UPDATE = "TRIP_UPDATE"
     FOLLOW_UP = "FOLLOW_UP"
@@ -82,6 +83,12 @@ class IntentClassifier:
             "Vaishno Devi", "Katra", "Bodh Gaya", "Pushkar", "Hampi", "Konark",
             "Kamakhya", "Gangotri", "Yamunotri", "Mahabalipuram", "Thanjavur", "Tiruvannamalai",
             # Popular Indian & World Destinations
+            "Hajipur", "Patna", "Vaishali", "Nalanda", "Rajgir", "Lucknow", "Agra",
+            "Shimla", "Darjeeling", "Kashmir", "Srinagar", "Leh", "Ladakh", "Nainital", "Mussoorie",
+            "Hyderabad", "Chennai", "Kolkata", "Bengaluru", "Bangalore", "Pune", "Kochi",
+            "Mysore", "Ooty", "Coorg", "Munnar", "Alleppey", "Kodaikanal", "Kanyakumari",
+            "Jaisalmer", "Jodhpur", "Bikaner", "Khajuraho", "Gwalior", "Bhopal", "Indore",
+            "Nashik", "Aurangabad", "Lonavala", "Mahabaleshwar", "Mount Abu",
             "Tokyo", "Kyoto", "Osaka", "Paris", "Nice", "Rome", "Venice", "Florence",
             "London", "Edinburgh", "New York", "NYC", "San Francisco", "Los Angeles",
             "Dubai", "Abu Dhabi", "Goa", "Mumbai", "Delhi", "Jaipur", "Udaipur", "Kerala", "Manali",
@@ -91,8 +98,15 @@ class IntentClassifier:
             "Cairo", "Istanbul", "Athens", "Seoul", "Hawaii", "Maldives", "Rio de Janeiro"
         ]
 
-        # 0. Handle Greetings & General Concierge inquiries
-        if any(tl == g or tl.startswith(f"{g} ") or tl.startswith(f"{g},") for g in ["hi", "hello", "hey", "good morning", "good evening", "namaste", "hola", "help", "who are you", "what can you do"]):
+        # 0. Handle Greetings & General Concierge inquiries (skip if message includes an actionable travel request)
+        action_keywords = [
+            "plan", "trip", "flight", "flights", "hotel", "hotels", "stay", "weather",
+            "forecast", "convert", "currency", "itinerary", "visit", "explore",
+            "budget", "cost", "price", "food", "eat", "langar", "prasad", "mahaprasad",
+            "temple", "safety", "safe", "best time", "season", "transit", "rapido",
+        ]
+        has_action = any(re.search(rf"\b{kw}\b", tl) for kw in action_keywords)
+        if not has_action and any(tl == g or tl.startswith(f"{g} ") or tl.startswith(f"{g},") for g in ["hi", "hello", "hey", "good morning", "good evening", "namaste", "hola", "help", "who are you", "what can you do"]):
             return IntentClassificationResult(
                 intent=TravelIntent.GENERAL_TRAVEL_QUERY,
                 confidence=0.98,
@@ -174,8 +188,17 @@ class IntentClassifier:
         if origin_match:
             entities.origin = origin_match.group(1).strip()
 
+        # Check modification & currency flags before running generic fallback destination regex
+        is_currency_query = any(w in tl for w in ["currency", "exchange rate", "convert", "conversion", "usd to eur", "inr to usd"])
+        day_mod_match = re.search(r"\b(?:make|change|update|swap|remove|delete|drop|skip|add|replace|move)\b.*?\bday\s*(\d+)\b", tl) or re.search(r"\bday\s*(\d+)\b.*?\b(?:make|change|update|swap|remove|delete|drop|skip|add|replace|move)\b", tl)
+        has_mod_keyword = any(w in tl for w in ["less hectic", "more relaxed", "replace afternoon", "swap dinner", "swap lunch", "swap morning", "tea ceremony", "cooking class"]) or (
+            any(w in tl for w in ["swap", "replace", "change", "modify", "remove", "delete", "drop", "skip", "add"]) and any(s in tl for s in ["morning", "afternoon", "evening", "lunch", "dinner", "breakfast", "day "])
+        )
+        is_mod_query = bool(day_mod_match or has_mod_keyword)
+
         # 6. Ultra-robust Fallback destination extraction for ANY city/location in the world
-        if not entities.destination:
+        currency_tokens = {"usd", "eur", "gbp", "inr", "jpy", "cad", "aud", "chf", "sgd", "aed", "thb", "idr", "dollars", "euros", "pounds", "rupees", "yen"}
+        if not entities.destination and not is_currency_query and not is_mod_query:
             # Pattern A: "to X", "in X", "for X", "visit X", "explore X", "about X"
             dest_patterns = [
                 r"\b(?:trip to|vacation to|travel to|visit to|flight to|flights to|hotels in|hotel in|trip in|weather in|about|visit|explore|plan for|plan a trip to|plan)\s+([a-zA-Z\s]+?)(?:\s+focused|\s+for|\s+under|\s+with|\s+during|\s+and|\s+in|\.|$|\?)",
@@ -187,22 +210,18 @@ class IntentClassifier:
                     cand = dest_match.group(1).strip()
                     # Filter out common stop words
                     cand_clean = re.sub(r"\b(me|us|a trip|my trip|the trip|our vacation|a romantic|weekend|week|days?|nights?|trip|tour|holiday|please|can you|help)\b", "", cand, flags=re.IGNORECASE).strip()
-                    if cand_clean and len(cand_clean) >= 2 and cand_clean.lower() not in ["the", "a", "an", "this", "that"]:
+                    if cand_clean and len(cand_clean) >= 2 and cand_clean.lower() not in ({"the", "a", "an", "this", "that"} | currency_tokens):
                         entities.destination = cand_clean.title()
                         break
 
             # Pattern B: If the message is short (1-4 words) and contains a proper noun/location name
             if not entities.destination and len(t.split()) <= 4:
                 cand = re.sub(r"\b(\d+|days?|nights?|trip|plan|tour|visit|explore|for|in|to|the|a|an)\b", "", t, flags=re.IGNORECASE).strip()
-                if cand and len(cand) >= 2:
+                if cand and len(cand) >= 2 and cand.lower() not in currency_tokens:
                     entities.destination = cand.title()
 
         # 7. Itinerary Modification Intent
-        day_mod_match = re.search(r"\b(?:make|change|update|swap|remove|add|replace|move)\b.*?\bday\s*(\d+)\b", tl) or re.search(r"\bday\s*(\d+)\b.*?\b(?:make|change|update|swap|remove|add|replace|move)\b", tl)
-        has_mod_keyword = any(w in tl for w in ["less hectic", "more relaxed", "replace afternoon", "swap dinner", "swap lunch", "swap morning", "tea ceremony", "cooking class"]) or (
-            any(w in tl for w in ["swap", "replace", "change", "modify", "remove", "add"]) and any(s in tl for s in ["morning", "afternoon", "evening", "lunch", "dinner", "breakfast", "day "])
-        )
-        if day_mod_match or has_mod_keyword:
+        if is_mod_query:
             if day_mod_match:
                 entities.target_day = int(day_mod_match.group(1))
             else:
@@ -292,8 +311,6 @@ class IntentClassifier:
 
         return None
 
-        return None
-
     @classmethod
     async def classify(
         cls,
@@ -307,9 +324,12 @@ class IntentClassifier:
         fast_result = cls.parse_fast_rules(message)
         if fast_result is not None:
             if context:
+                ctx_dest = str(context.get("destination") or "").strip().lower()
+                parsed_dest = str(fast_result.entities.destination or "").strip().lower()
+                switching_dest = bool(parsed_dest and ctx_dest and parsed_dest != ctx_dest)
                 if not fast_result.entities.destination and context.get("destination"):
                     fast_result.entities.destination = context["destination"]
-                if not fast_result.entities.currency and context.get("currency"):
+                if not switching_dest and not fast_result.entities.currency and context.get("currency"):
                     fast_result.entities.currency = context["currency"]
             return fast_result
 

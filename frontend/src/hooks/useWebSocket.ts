@@ -7,10 +7,10 @@ import { useTripStore } from "../store/tripStore";
 import { useSpeechSynthesis } from "./useSpeechSynthesis";
 
 export function useWebSocket() {
-  const { setVoiceState } = useVoiceStore();
+  const { setVoiceState, setGatewayStatus } = useVoiceStore();
   const { addMessage, setIsThinking, addActiveTool, removeActiveTool, setConversationId } = useChatStore();
   const { setItinerary } = useItineraryStore();
-  const { setActiveTripId } = useTripStore();
+  const { setActiveTripId, saveItineraryToHistory } = useTripStore();
   const { speak } = useSpeechSynthesis();
 
   const speakRef = useRef(speak);
@@ -20,6 +20,10 @@ export function useWebSocket() {
 
   useEffect(() => {
     wsClient.connect();
+
+    const unsubStatus = wsClient.onStatusChange((status) => {
+      setGatewayStatus(status);
+    });
 
     const unsubscribe = wsClient.subscribe((data) => {
       if (!data || !data.type) return;
@@ -35,6 +39,7 @@ export function useWebSocket() {
             setIsThinking(false);
             if (data.itinerary) {
               setItinerary(data.itinerary);
+              saveItineraryToHistory(data.itinerary);
             }
             if (data.spoken_text) {
               speakRef.current(data.spoken_text);
@@ -69,6 +74,7 @@ export function useWebSocket() {
         case "itinerary_update":
           if (data.itinerary) {
             setItinerary(data.itinerary);
+            saveItineraryToHistory(data.itinerary);
           }
           if (data.active_trip_id) {
             setActiveTripId(data.active_trip_id);
@@ -78,6 +84,12 @@ export function useWebSocket() {
         case "error":
           setVoiceState("ERROR");
           setIsThinking(false);
+          addMessage({
+            id: `err-${Date.now()}`,
+            role: "assistant",
+            content: `⚠️ **Error Processing Request**\n\n${data.message || "An unexpected error occurred. Please try again."}`,
+            timestamp: new Date(),
+          });
           break;
 
         default:
@@ -86,7 +98,8 @@ export function useWebSocket() {
     });
 
     return () => {
+      unsubStatus();
       unsubscribe();
     };
-  }, [addActiveTool, addMessage, removeActiveTool, setConversationId, setItinerary, setIsThinking, setActiveTripId, setVoiceState]);
+  }, [addActiveTool, addMessage, removeActiveTool, saveItineraryToHistory, setConversationId, setItinerary, setIsThinking, setActiveTripId, setVoiceState, setGatewayStatus]);
 }

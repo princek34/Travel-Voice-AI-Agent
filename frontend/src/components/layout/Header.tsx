@@ -58,6 +58,32 @@ export const Header: React.FC = () => {
 
       {/* Right Controls */}
       <div className="flex items-center gap-2">
+        {/* Auth / Register with OTP Button */}
+        <button
+          onClick={() => useTripStore.getState().setAuthModalOpen(true)}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-accent-cyan/20 to-accent-teal/20 hover:from-accent-cyan/30 hover:to-accent-teal/30 text-accent-cyan border border-accent-cyan/40 text-xs font-semibold shadow-sm transition-all"
+          title="Register or Log in with OTP"
+        >
+          <span className="w-2 h-2 rounded-full bg-accent-cyan animate-ping hidden sm:inline-block" />
+          <span>Register / OTP</span>
+        </button>
+
+        {/* User Profile / Passport Button */}
+        <button
+          onClick={() => useTripStore.getState().setUserProfileModalOpen(true)}
+          className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-bg-elevated hover:bg-bg-surface text-text-secondary hover:text-text-primary border border-border-subtle hover:border-accent-cyan/50 text-xs font-medium transition-all"
+          title="Open User Travel Passport & Profile"
+        >
+          <div className="w-5 h-5 rounded-full overflow-hidden bg-accent-cyan/20 border border-accent-cyan/40 shrink-0">
+            <img
+              src={useTripStore((state) => state.userProfile.avatar_url) || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80"}
+              alt="User"
+              className="w-full h-full object-cover"
+            />
+          </div>
+          <span className="hidden sm:inline font-semibold">{useTripStore((state) => state.userProfile.name).split(" ")[0]}</span>
+        </button>
+
         {/* New Trip Button */}
         <button
           onClick={handleNewPlan}

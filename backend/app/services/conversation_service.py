@@ -92,12 +92,21 @@ class ConversationService:
             tool_results=tool_results_dict,
         )
 
-        # 3. Log individual tool execution traces
-        for tr in turn_response.tool_results:
+        # 3. Log individual tool execution traces with matched arguments
+        calls = turn_response.tool_calls or []
+        for idx, tr in enumerate(turn_response.tool_results):
+            params: Dict[str, Any] = {}
+            if idx < len(calls) and calls[idx].name == tr.tool_name:
+                params = calls[idx].arguments or {}
+            else:
+                matched_call = next((c for c in calls if c.name == tr.tool_name), None)
+                if matched_call:
+                    params = matched_call.arguments or {}
+
             await repo.log_tool_execution(
                 conversation_id=conversation_id,
                 tool_name=tr.tool_name,
-                input_parameters={},
+                input_parameters=params,
                 output_result=tr.data or {},
                 execution_time_ms=tr.execution_time_ms,
                 is_success=tr.success,

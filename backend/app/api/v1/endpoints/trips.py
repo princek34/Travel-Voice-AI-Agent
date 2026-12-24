@@ -34,7 +34,7 @@ async def list_trips(
         trip_read = TripRead.model_validate(t)
         active_it = next((it for it in t.itineraries if it.is_active), None)
         if active_it:
-            trip_read.active_itinerary = TripService.map_db_itinerary_to_schema(active_it)
+            trip_read.active_itinerary = TripService.map_db_itinerary_to_schema(active_it, trip=t)
         res.append(trip_read)
     return res
 
@@ -52,7 +52,7 @@ async def get_trip(
     trip_read = TripRead.model_validate(trip)
     active_it = next((it for it in trip.itineraries if it.is_active), None)
     if active_it:
-        trip_read.active_itinerary = TripService.map_db_itinerary_to_schema(active_it)
+        trip_read.active_itinerary = TripService.map_db_itinerary_to_schema(active_it, trip=trip)
     return trip_read
 
 

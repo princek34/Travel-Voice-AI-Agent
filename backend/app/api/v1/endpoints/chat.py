@@ -45,17 +45,23 @@ async def send_chat_message(
         if effective_trip_id:
             trip = await TripService.get_trip(db, effective_trip_id)
             if trip:
+                active_itinerary = next((it for it in trip.itineraries if it.is_active), None)
+                if trip.start_date and trip.end_date:
+                    total_days = max(1, (trip.end_date - trip.start_date).days)
+                elif active_itinerary and active_itinerary.days:
+                    total_days = len(active_itinerary.days)
+                else:
+                    total_days = 3
                 trip_context = {
                     "trip_id": str(trip.id),
                     "destination": trip.destination,
                     "origin": trip.origin,
-                    "total_days": (trip.end_date - trip.start_date).days if trip.start_date and trip.end_date else 3,
+                    "total_days": total_days,
                     "total_budget": float(trip.total_budget or 1500.0),
                     "currency": trip.currency or "USD",
                 }
-                active_itinerary = next((it for it in trip.itineraries if it.is_active), None)
                 if active_itinerary:
-                    schema_itin = TripService.map_db_itinerary_to_schema(active_itinerary)
+                    schema_itin = TripService.map_db_itinerary_to_schema(active_itinerary, trip=trip)
                     trip_context["itinerary"] = schema_itin.model_dump()
 
         # 4. Execute Turn through Agent Orchestrator
@@ -68,7 +74,8 @@ async def send_chat_message(
 
         # 5. Persist updated Itinerary if one was generated or modified
         if turn_response.itinerary:
-            if not effective_trip_id:
+            switched_trip = effective_trip_id is not None and turn_response.active_trip_id is None
+            if not effective_trip_id or switched_trip:
                 # Create a new Trip entity for this planned itinerary
                 from backend.app.schemas.trip import TripCreate
                 new_trip = await TripService.create_trip(
@@ -102,5 +109,5 @@ async def send_chat_message(
         logger.error(f"Error in send_chat_message: {exc}", exc_info=True)
         raise HTTPException(
             status_code=500,
-            detail=f"An error occurred while processing your message: {str(exc)}",
+            detail="An unexpected error occurred while processing your message. Please try again.",
         )

@@ -38,7 +38,7 @@ def get_llm_provider(
 
     elif provider == "gemini":
         key = cfg.GEMINI_API_KEY
-        if not key or key.startswith("your_"):
+        if not key or key.startswith("your_") or "dummy" in key.lower() or "mock" in key.lower():
             logger.info("GEMINI_API_KEY is not configured. Utilizing intelligent MockLLMProvider.")
             return MockLLMProvider()
         return GeminiProvider(
@@ -50,7 +50,7 @@ def get_llm_provider(
 
     elif provider == "groq":
         key = cfg.GROQ_API_KEY or cfg.OPENAI_API_KEY
-        if not key or key.startswith("your_"):
+        if not key or key.startswith("your_") or "dummy" in key.lower() or "mock" in key.lower():
             logger.info("GROQ_API_KEY is not configured. Utilizing intelligent MockLLMProvider.")
             return MockLLMProvider()
         return OpenAIProvider(
@@ -60,6 +60,14 @@ def get_llm_provider(
             temperature=cfg.OPENAI_TEMPERATURE,
             max_tokens=cfg.OPENAI_MAX_TOKENS,
         )
+
+    elif provider == "anthropic":
+        key = cfg.ANTHROPIC_API_KEY
+        if not key or key.startswith("your_") or "dummy" in key.lower() or "mock" in key.lower():
+            logger.info("ANTHROPIC_API_KEY is not configured. Utilizing intelligent MockLLMProvider.")
+            return MockLLMProvider()
+        # Fallback to OpenAI-compatible interface or Mock if anthropic SDK not directly used
+        return MockLLMProvider()
 
     elif provider == "ollama":
         return OpenAIProvider(

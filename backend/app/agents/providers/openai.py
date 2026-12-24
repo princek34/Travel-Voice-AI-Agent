@@ -133,7 +133,15 @@ class OpenAIProvider(BaseLLMProvider):
                 response_format={"type": "json_object"},
                 temperature=temp,
             )
-            raw_text = response.choices[0].message.content or "{}"
+            raw_text = (response.choices[0].message.content or "{}").strip()
+            import re
+            match = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", raw_text)
+            if match:
+                raw_text = match.group(1).strip()
+            else:
+                match_obj = re.search(r"(\{[\s\S]*\})", raw_text)
+                if match_obj:
+                    raw_text = match_obj.group(1).strip()
             return response_model.model_validate_json(raw_text)
 
     async def chat_with_tools(

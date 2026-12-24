@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import time
 import uuid
@@ -16,6 +17,7 @@ from backend.app.agents.intent import (
 from backend.app.agents.prompts import VOYAGER_SYSTEM_PROMPT
 from backend.app.agents.providers.base import BaseLLMProvider, LLMMessage, LLMResponse
 from backend.app.agents.providers.factory import get_llm_provider
+from backend.app.agents.rag import DestinationKnowledgeEngine
 from backend.app.core.config import settings
 from backend.app.core.logging import logger
 from backend.app.schemas.conversation import ChatTurnRequest, ChatTurnResponse
@@ -90,8 +92,16 @@ class AgentOrchestrator:
             spoken_text = llm_response.spoken_text or self._derive_spoken_summary(visual_content, intent_res, tool_data_map)
         except Exception as e:
             logger.error(f"Provider generation failed: {e}", exc_info=True)
-            visual_content = self._build_fallback_visual_content(intent_res, tool_data_map)
-            spoken_text = self._derive_spoken_summary(visual_content, intent_res, tool_data_map)
+            try:
+                from backend.app.agents.providers.mock import MockLLMProvider
+                mock_provider = MockLLMProvider()
+                mock_res = await mock_provider.generate_text(messages)
+                visual_content = mock_res.content
+                spoken_text = mock_res.spoken_text or self._derive_spoken_summary(visual_content, intent_res, tool_data_map)
+            except Exception as mock_err:
+                logger.error(f"Mock fallback generation failed: {mock_err}", exc_info=True)
+                visual_content = self._build_fallback_visual_content(intent_res, tool_data_map)
+                spoken_text = self._derive_spoken_summary(visual_content, intent_res, tool_data_map)
 
         # 5. Enforce Spoken Text Word Limit (Max 45 words)
         spoken_text = self._enforce_spoken_brevity(spoken_text)
@@ -103,6 +113,19 @@ class AgentOrchestrator:
             active_trip_context=active_trip_context,
         )
 
+        is_switching_destination = bool(
+            generated_itinerary
+            and intent_res.intent in [TravelIntent.TRIP_PLANNING, TravelIntent.ITINERARY_CREATE]
+            and active_trip_context
+            and active_trip_context.get("destination")
+            and generated_itinerary.destination.strip().lower() != str(active_trip_context["destination"]).strip().lower()
+        )
+        resolved_trip_id = (
+            None
+            if is_switching_destination
+            else (request.trip_id or (generated_itinerary.trip_id if generated_itinerary else None))
+        )
+
         return ChatTurnResponse(
             conversation_id=conv_id,
             message_id=msg_id,
@@ -112,7 +135,7 @@ class AgentOrchestrator:
             tool_calls=tool_calls,
             tool_results=tool_results,
             itinerary=generated_itinerary,
-            active_trip_id=request.trip_id or (generated_itinerary.trip_id if generated_itinerary else None),
+            active_trip_id=resolved_trip_id,
         )
 
     async def _dispatch_tools(
@@ -127,13 +150,51 @@ class AgentOrchestrator:
         """
         entities = intent_res.entities
         planned_calls: List[tuple[str, Dict[str, Any]]] = []
-        destination = entities.destination or (trip_context.get("destination") if trip_context else None)
-        origin = entities.origin or (trip_context.get("origin") if trip_context else None)
-        budget = entities.budget_amount or (trip_context.get("total_budget") if trip_context else 1500.0)
-        currency = entities.currency or (trip_context.get("currency") if trip_context else "USD")
-        duration = entities.duration_days or (trip_context.get("total_days") if trip_context else 3)
-
         intent = intent_res.intent
+        if intent in [TravelIntent.ITINERARY_UPDATE, TravelIntent.ITINERARY_DELETE, TravelIntent.TRIP_UPDATE] and trip_context and trip_context.get("destination"):
+            destination = trip_context["destination"]
+        else:
+            destination = entities.destination or (trip_context.get("destination") if trip_context else None)
+
+        is_new_destination = bool(
+            intent in [TravelIntent.TRIP_PLANNING, TravelIntent.ITINERARY_CREATE]
+            and entities.destination
+            and trip_context
+            and trip_context.get("destination")
+            and entities.destination.strip().lower() != str(trip_context["destination"]).strip().lower()
+        )
+        effective_ctx = None if is_new_destination else trip_context
+
+        origin = entities.origin or (effective_ctx.get("origin") if effective_ctx else None)
+        grounded_dest = DestinationKnowledgeEngine.get_grounded_or_inferred(destination) if destination else None
+        currency = (
+            entities.currency
+            or (effective_ctx.get("currency") if effective_ctx else None)
+            or (grounded_dest.currency_code if grounded_dest else "USD")
+        )
+        duration = (
+            entities.duration_days
+            or (effective_ctx.get("total_days") if effective_ctx else None)
+            or (len((effective_ctx.get("itinerary") or {}).get("days") or []) if effective_ctx else None)
+            or 3
+        )
+        traveler_count = entities.traveler_count or 1
+        travel_style = entities.travel_style or "balanced"
+        if entities.budget_amount:
+            budget = entities.budget_amount
+        elif effective_ctx and effective_ctx.get("total_budget") and not entities.destination:
+            budget = float(effective_ctx["total_budget"])
+        elif destination:
+            pricing = DestinationKnowledgeEngine.calculate_grounded_pricing(
+                destination=destination,
+                duration_days=int(duration),
+                traveler_count=traveler_count,
+                target_currency=currency,
+                travel_style=travel_style,
+            )
+            budget = float(pricing["breakdown"]["total"])
+        else:
+            budget = 1500.0
 
         if intent == TravelIntent.WEATHER_QUERY and destination:
             planned_calls.append(("weather", {"city": destination, "days": duration or 3}))
@@ -161,9 +222,8 @@ class AgentOrchestrator:
             }))
 
         elif intent == TravelIntent.CURRENCY_QUERY:
-            from_curr = entities.currency or "USD"
-            to_curr = "EUR" if from_curr == "USD" else "USD"
-            amount = entities.budget_amount or 100.0
+            from_curr, to_curr = self._extract_currency_pair(user_text, entities.currency)
+            amount = entities.budget_amount or self._extract_amount(user_text) or 100.0
             planned_calls.append(("currency_convert", {
                 "from_currency": from_curr,
                 "to_currency": to_curr,
@@ -174,32 +234,53 @@ class AgentOrchestrator:
             target_day = entities.target_day or self._extract_target_day(user_text) or 1
             slot = self._extract_time_slot(user_text) or "Afternoon"
             existing_itin = trip_context.get("itinerary") if trip_context else None
+            lower_text = user_text.lower()
+            if intent == TravelIntent.ITINERARY_DELETE or any(w in lower_text for w in ["remove", "delete", "drop", "skip"]):
+                mod_type = "remove_activity"
+            elif any(w in lower_text for w in ["swap", "change", "replace", "instead"]):
+                mod_type = "replace_activity"
+            else:
+                mod_type = "add_activity"
 
             planned_calls.append(("itinerary_planner", {
                 "action": "modify",
+                "destination": destination or "Your Destination",
+                "currency": currency,
+                "total_days": int(duration),
                 "target_day": target_day,
                 "slot": slot,
-                "modification_type": "replace_activity" if "swap" in user_text.lower() or "change" in user_text.lower() or "replace" in user_text.lower() else "add_activity",
+                "modification_type": mod_type,
                 "activity_title": entities.modification_instruction or self._extract_activity_subject(user_text),
                 "activity_description": f"Customized activity based on request: '{user_text}'.",
                 "activity_cost": 30.0,
                 "existing_itinerary": existing_itin,
             }))
 
-        # Always trigger itinerary creation if a destination is identified (or in trip planning)
-        if destination and not any(call[0] == "itinerary_planner" for call in planned_calls):
-            planned_calls.append(("weather", {"city": destination, "days": duration}))
-            planned_calls.append(("destination_search", {"destination": destination, "interests": []}))
-            planned_calls.append(("hotel_search", {"city": destination, "nights": duration, "guests": entities.traveler_count or 2}))
-            if origin:
-                planned_calls.append(("flight_search", {"origin": origin, "destination": destination, "passengers": entities.traveler_count or 1}))
-            planned_calls.append(("itinerary_planner", {
-                "action": "create",
-                "destination": destination,
-                "total_days": duration,
-                "total_budget": budget,
-                "currency": currency,
-            }))
+        # Always trigger RAG search & itinerary creation if a destination is identified (or in trip planning)
+        if destination:
+            if not any(call[0] == "rag_search" for call in planned_calls):
+                planned_calls.append(("rag_search", {
+                    "query": destination,
+                    "currency": currency,
+                    "duration_days": duration,
+                    "traveler_count": entities.traveler_count or 1,
+                    "travel_style": entities.travel_style or "balanced",
+                }))
+
+            if intent in [TravelIntent.TRIP_PLANNING, TravelIntent.ITINERARY_CREATE] and not any(call[0] == "itinerary_planner" for call in planned_calls):
+                planned_calls.append(("weather", {"city": destination, "days": duration}))
+                planned_calls.append(("destination_search", {"destination": destination, "interests": []}))
+                planned_calls.append(("hotel_search", {"city": destination, "nights": duration, "guests": entities.traveler_count or 2, "currency": currency}))
+                if origin:
+                    planned_calls.append(("flight_search", {"origin": origin, "destination": destination, "passengers": entities.traveler_count or 1}))
+                planned_calls.append(("itinerary_planner", {
+                    "action": "create",
+                    "destination": destination,
+                    "total_days": duration,
+                    "total_budget": budget,
+                    "currency": currency,
+                    "travel_style": entities.travel_style or "balanced",
+                }))
 
         # Execute planned tool calls
         tool_call_schemas: List[ToolCallSchema] = []
@@ -260,9 +341,9 @@ class AgentOrchestrator:
         """
         system_content = VOYAGER_SYSTEM_PROMPT
         if trip_context:
-            system_content += f"\n--- ACTIVE TRIP CONTEXT ---\n{trip_context}"
+            system_content += f"\n--- ACTIVE TRIP CONTEXT ---\n{json.dumps(trip_context, ensure_ascii=False, default=str)}"
         if tool_data_map:
-            system_content += f"\n--- VERIFIED TOOL OUTPUTS ---\n{tool_data_map}"
+            system_content += f"\n--- VERIFIED TOOL OUTPUTS ---\n{json.dumps(tool_data_map, ensure_ascii=False, default=str)}"
 
         messages: List[LLMMessage] = [
             LLMMessage(role="system", content=system_content)
@@ -312,6 +393,35 @@ class AgentOrchestrator:
         dest = intent_res.entities.destination or "your destination"
         intent = intent_res.intent
 
+        if intent == TravelIntent.GENERAL_TRAVEL_QUERY:
+            return "Welcome to Voyager AI. Where would you like to travel next?"
+
+        if intent == TravelIntent.WEATHER_QUERY and tool_data_map and "weather" in tool_data_map:
+            w = tool_data_map["weather"]
+            temp = w.get("current_temp", 22)
+            cond = w.get("current_condition", "Pleasant")
+            return f"Expect {cond.lower()} weather in {dest} around {temp:.0f} degrees. I've laid out the details on your screen."
+
+        if intent == TravelIntent.CURRENCY_QUERY and tool_data_map and "currency_convert" in tool_data_map:
+            c = tool_data_map["currency_convert"]
+            return f"{c.get('formatted_string', '')}. I've displayed the exchange rate breakdown for you."
+
+        if intent in [TravelIntent.ITINERARY_MODIFY, TravelIntent.ITINERARY_UPDATE, TravelIntent.ITINERARY_DELETE, TravelIntent.TRIP_UPDATE]:
+            return f"I've updated your schedule for {dest}. Take a look at the revised timeline on your screen."
+
+        if intent in [TravelIntent.TRIP_PLANNING, TravelIntent.ITINERARY_CREATE]:
+            days = intent_res.entities.duration_days or 3
+            return f"I've designed a {days}-day plan for {dest} tailored to your budget and preferences. Check out the timeline on your display."
+
+        # Prefer first clean line from the actual generated visual answer before falling back to weather
+        clean_lines = [
+            l.strip() for l in visual_text.split("\n")
+            if l.strip() and not l.startswith(("#", "*", "-", "|", ">"))
+        ]
+        if clean_lines:
+            first_sent = clean_lines[0].replace("**", "").replace("__", "").replace("`", "")
+            return first_sent[:180]
+
         if tool_data_map and "weather" in tool_data_map:
             w = tool_data_map["weather"]
             temp = w.get("current_temp", 22)
@@ -321,22 +431,6 @@ class AgentOrchestrator:
         if tool_data_map and "currency_convert" in tool_data_map:
             c = tool_data_map["currency_convert"]
             return f"{c.get('formatted_string', '')}. I've displayed the exchange rate breakdown for you."
-
-        if intent == TravelIntent.ITINERARY_MODIFY:
-            return f"I've updated your schedule for {dest}. Take a look at the revised timeline on your screen."
-
-        if intent in [TravelIntent.TRIP_PLANNING, TravelIntent.ITINERARY_CREATE]:
-            days = intent_res.entities.duration_days or 3
-            return f"I've designed a {days}-day plan for {dest} tailored to your budget and preferences. Check out the timeline on your display."
-
-        # Fallback extraction from first clean visual text sentence
-        clean_lines = [
-            l.strip() for l in visual_text.split("\n")
-            if l.strip() and not l.startswith(("#", "*", "-", "|", ">"))
-        ]
-        if clean_lines:
-            first_sent = clean_lines[0].replace("**", "").replace("__", "").replace("`", "")
-            return first_sent[:180]
 
         return f"I've updated your travel details for {dest}. Let me know what you'd like to adjust next."
 
@@ -359,6 +453,18 @@ class AgentOrchestrator:
         """
         Generates clean Markdown fallback content when live LLM is unreachable.
         """
+        if intent_res.intent == TravelIntent.GENERAL_TRAVEL_QUERY:
+            return (
+                "👋 **Welcome to Voyager AI!**\n\n"
+                "I'm your voice-first AI travel concierge. I can help you with:\n"
+                "- 🗺️ **Custom multi-day itineraries** tailored to your budget & pace\n"
+                "- ✈️ **Real-time flight comparisons & airline search**\n"
+                "- 🏨 **Boutique hotel & resort recommendations**\n"
+                "- ☀️ **Live weather forecasts & packing tips**\n"
+                "- 💱 **Currency conversions & expense breakdowns**\n\n"
+                "*Where are you dreaming of traveling next?*"
+            )
+
         dest = intent_res.entities.destination or "Destination"
         lines = [f"### ✈️ Travel Overview for {dest}"]
 
@@ -379,29 +485,66 @@ class AgentOrchestrator:
         self, intent_res: IntentClassificationResult, trip_context: Optional[Dict[str, Any]]
     ) -> ItinerarySchema:
         """
-        Constructs a structured fallback itinerary schema.
+        Constructs a structured grounded itinerary schema.
         """
         dest = (intent_res.entities.destination or (trip_context.get("destination") if trip_context else "Your Destination")).title()
-        duration = intent_res.entities.duration_days or (trip_context.get("duration_days") if trip_context else 3)
-        curr = intent_res.entities.currency or "USD"
-        budget = intent_res.entities.budget_amount or 1500.0
+        duration = intent_res.entities.duration_days or ((trip_context.get("total_days") or trip_context.get("duration_days")) if trip_context else 3) or 3
+        grounded_preview = DestinationKnowledgeEngine.get_grounded_or_inferred(dest)
+        curr = (
+            intent_res.entities.currency
+            or (trip_context.get("currency") if trip_context else None)
+            or grounded_preview.currency_code
+        )
+        
+        # Grounded pricing calculation
+        pricing = DestinationKnowledgeEngine.calculate_grounded_pricing(
+            destination=dest,
+            duration_days=duration,
+            traveler_count=intent_res.entities.traveler_count or 1,
+            target_currency=curr,
+            travel_style=intent_res.entities.travel_style or "balanced",
+        )
+        grounded_breakdown = pricing["breakdown"]
+        
+        if intent_res.entities.budget_amount:
+            total_cost = intent_res.entities.budget_amount
+            scale = total_cost / max(1.0, grounded_breakdown["total"])
+            breakdown = BudgetBreakdownSchema(
+                accommodation=round(grounded_breakdown["accommodation"] * scale, 2),
+                flights_and_transit=round(grounded_breakdown["flights_and_transit"] * scale, 2),
+                dining_and_food=round(grounded_breakdown["dining_and_food"] * scale, 2),
+                activities_and_tickets=round(grounded_breakdown["activities_and_tickets"] * scale, 2),
+                emergency_buffer=round(grounded_breakdown["emergency_buffer"] * scale, 2),
+                total=total_cost,
+            )
+        else:
+            total_cost = grounded_breakdown["total"]
+            breakdown = BudgetBreakdownSchema(
+                accommodation=grounded_breakdown["accommodation"],
+                flights_and_transit=grounded_breakdown["flights_and_transit"],
+                dining_and_food=grounded_breakdown["dining_and_food"],
+                activities_and_tickets=grounded_breakdown["activities_and_tickets"],
+                emergency_buffer=grounded_breakdown["emergency_buffer"],
+                total=total_cost,
+            )
 
+        daily_est = round(total_cost / duration, 2)
         days = []
         for i in range(1, duration + 1):
             days.append(
                 DaySchema(
                     day_number=i,
                     theme=f"Exploring {dest} - Day {i}",
-                    weather_summary="☀️ 22°C Clear",
-                    day_estimated_cost=round(budget / duration, 2),
+                    weather_summary=pricing.get("grounded_intel", {}).get("weather_summary", "☀️ 22°C Clear & Pleasant"),
+                    day_estimated_cost=daily_est,
                     activities=[
                         ActivitySchema(
                             time_slot="Morning",
                             start_time="09:00 AM",
-                            title=f"Iconic Landmarks of {dest}",
-                            description=f"Morning walking tour around central {dest}.",
+                            title=f"Historic Highlights of {dest}",
+                            description=f"Morning walking tour around iconic cultural sights in {dest}.",
                             duration_minutes=120,
-                            estimated_cost=25.0,
+                            estimated_cost=round(daily_est * 0.35, 2),
                             category="attraction",
                         ),
                         ActivitySchema(
@@ -410,40 +553,31 @@ class AgentOrchestrator:
                             title="Local Culinary Tasting",
                             description="Authentic lunch tasting at popular regional eatery.",
                             duration_minutes=75,
-                            estimated_cost=35.0,
+                            estimated_cost=round(daily_est * 0.40, 2),
                             category="dining",
                         ),
                         ActivitySchema(
                             time_slot="Evening",
                             start_time="06:00 PM",
                             title="Sunset View & Leisure Walk",
-                            description="Scenic sunset viewpoint and evening stroll.",
+                            description="Scenic sunset viewpoint and evening promenade.",
                             duration_minutes=90,
-                            estimated_cost=0.0,
+                            estimated_cost=round(daily_est * 0.25, 2),
                             category="leisure",
                         ),
                     ],
                 )
             )
 
-        breakdown = BudgetBreakdownSchema(
-            accommodation=round(budget * 0.4, 2),
-            flights_and_transit=round(budget * 0.3, 2),
-            dining_and_food=round(budget * 0.18, 2),
-            activities_and_tickets=round(budget * 0.12, 2),
-            emergency_buffer=0.0,
-            total=budget,
-        )
-
         return ItinerarySchema(
             trip_id=str(uuid.uuid4()),
             destination=dest,
             total_days=duration,
             currency=curr,
-            total_estimated_cost=budget,
+            total_estimated_cost=total_cost,
             budget_breakdown=breakdown,
             days=days,
-            notes=f"Personalized baseline itinerary for {duration} days in {dest}.",
+            notes=f"Grounded itinerary for {duration} days in {dest} ({pricing.get('tier', 'standard').title()} cost tier). Best Season: {pricing.get('grounded_intel', {}).get('best_season', 'Spring/Autumn')}.",
         )
 
     def _extract_target_day(self, text: str) -> Optional[int]:
@@ -464,3 +598,32 @@ class AgentOrchestrator:
         cleaned = re.sub(r"^(can we|please|swap|change|replace|add|make)\s*", "", text, flags=re.IGNORECASE).strip()
         cleaned = re.sub(r"\s*(on day\s*\d+|in the (morning|afternoon|evening))\s*", " ", cleaned, flags=re.IGNORECASE).strip()
         return cleaned.title() or "Updated Activity"
+
+    def _extract_currency_pair(self, text: str, default_from: Optional[str] = None) -> tuple[str, str]:
+        supported = {"USD", "EUR", "GBP", "JPY", "CAD", "AUD", "INR", "CHF", "SGD"}
+        pair_match = re.search(
+            r"\b(USD|EUR|GBP|JPY|CAD|AUD|INR|CHF|SGD)\s*(?:to|into|in|->|/)\s*(USD|EUR|GBP|JPY|CAD|AUD|INR|CHF|SGD)\b",
+            text,
+            re.IGNORECASE,
+        )
+        if pair_match:
+            return pair_match.group(1).upper(), pair_match.group(2).upper()
+
+        found = [c.upper() for c in re.findall(r"\b(USD|EUR|GBP|JPY|CAD|AUD|INR|CHF|SGD)\b", text, re.IGNORECASE)]
+        if len(found) >= 2:
+            return found[0], found[1]
+        from_curr = (found[0] if found else (default_from or "USD")).upper()
+        if from_curr not in supported:
+            from_curr = "USD"
+        to_curr = "EUR" if from_curr == "USD" else "USD"
+        return from_curr, to_curr
+
+    def _extract_amount(self, text: str) -> Optional[float]:
+        match = re.search(r"\b([\d,]+(?:\.\d+)?)\b", text)
+        if match:
+            try:
+                value = float(match.group(1).replace(",", ""))
+                return value if value >= 0.01 else None
+            except ValueError:
+                return None
+        return None

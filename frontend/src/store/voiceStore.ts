@@ -8,6 +8,7 @@ interface VoiceStoreState {
   isMuted: boolean;
   speechRate: number;
   errorMessage: string | null;
+  gatewayStatus: "connected" | "connecting" | "disconnected";
 
   setVoiceState: (state: VoiceState) => void;
   setInterimTranscript: (text: string) => void;
@@ -15,6 +16,7 @@ interface VoiceStoreState {
   toggleMute: () => void;
   setSpeechRate: (rate: number) => void;
   setErrorMessage: (msg: string | null) => void;
+  setGatewayStatus: (status: "connected" | "connecting" | "disconnected") => void;
   resetVoice: () => void;
 }
 
@@ -25,6 +27,7 @@ export const useVoiceStore = create<VoiceStoreState>((set) => ({
   isMuted: false,
   speechRate: 1.0,
   errorMessage: null,
+  gatewayStatus: "disconnected",
 
   setVoiceState: (voiceState) => set({ voiceState, errorMessage: voiceState === "ERROR" ? undefined : null }),
   setInterimTranscript: (interimTranscript) => set({ interimTranscript }),
@@ -32,5 +35,6 @@ export const useVoiceStore = create<VoiceStoreState>((set) => ({
   toggleMute: () => set((state) => ({ isMuted: !state.isMuted })),
   setSpeechRate: (speechRate) => set({ speechRate }),
   setErrorMessage: (errorMessage) => set({ errorMessage, voiceState: "ERROR" }),
-  resetVoice: () => set({ voiceState: "IDLE", interimTranscript: "", audioVolume: 0.0, errorMessage: null }),
+  setGatewayStatus: (gatewayStatus) => set({ gatewayStatus }),
+  resetVoice: () => set({ voiceState: "IDLE", interimTranscript: "", audioVolume: 0.0, errorMessage: null, gatewayStatus: "disconnected" }),
 }));

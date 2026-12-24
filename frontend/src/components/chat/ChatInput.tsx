@@ -7,14 +7,17 @@ import { useSpeechSynthesis } from "../../hooks/useSpeechSynthesis";
 import { useVoiceStore } from "../../store/voiceStore";
 import { useChatStore } from "../../store/chatStore";
 import { useTripStore } from "../../store/tripStore";
+import { useItineraryStore } from "../../store/itineraryStore";
 import { wsClient } from "../../services/ws";
+import { ApiService } from "../../services/api";
 
 export const ChatInput: React.FC = () => {
   const [inputText, setInputText] = useState("");
   const { voiceState, setVoiceState } = useVoiceStore();
-  const { addMessage, conversationId, isThinking } = useChatStore();
-  const { activeTripId } = useTripStore();
-  const { cancel: cancelSpeech } = useSpeechSynthesis();
+  const { addMessage, conversationId, setConversationId, isThinking, setIsThinking } = useChatStore();
+  const { activeTripId, setActiveTripId, saveItineraryToHistory } = useTripStore();
+  const { setItinerary } = useItineraryStore();
+  const { speak, cancel: cancelSpeech } = useSpeechSynthesis();
 
   // Setup Voice Recorder hook with instant barge-in
   const { startListening, stopListening } = useVoiceRecorder({
@@ -29,6 +32,62 @@ export const ChatInput: React.FC = () => {
       handleSendMessage(finalTranscript, true);
     },
   });
+
+  const sendViaRest = async (text: string, isVoiceTurn: boolean) => {
+    try {
+      const res = await ApiService.sendChatMessage({
+        conversation_id: conversationId || undefined,
+        message: text,
+        is_voice: isVoiceTurn,
+        trip_id: activeTripId || undefined,
+      });
+
+      if (res.conversation_id) setConversationId(res.conversation_id);
+      if (res.active_trip_id) setActiveTripId(res.active_trip_id);
+      if (res.itinerary) {
+        setItinerary(res.itinerary);
+        saveItineraryToHistory(res.itinerary);
+      }
+
+      if (res.visual_content) {
+        addMessage({
+          id: `msg-${Date.now()}`,
+          role: "assistant",
+          content: res.visual_content,
+          spoken_text: res.spoken_text,
+          tool_calls: res.tool_calls || [],
+          tool_results: res.tool_results || [],
+          timestamp: new Date(),
+        });
+      }
+
+      if (res.spoken_text) {
+        speak(res.spoken_text);
+      } else {
+        setVoiceState("IDLE");
+      }
+      setIsThinking(false);
+    } catch (err: any) {
+      console.error("Failed to send chat message via REST:", err);
+      setIsThinking(false);
+      setVoiceState("ERROR");
+      const isConnectionError = !err?.message || err.message.includes("Failed to fetch") || err.message.includes("NetworkError") || err.message.includes("Load failed");
+      const content = isConnectionError
+        ? `⚠️ **Connection Error**: Unable to reach backend server on port 8000.\n\n` +
+          `Start the backend from the project root using the project virtualenv:\n` +
+          `- **Windows:** \`.\\.venv\\Scripts\\python.exe -m uvicorn backend.app.main:app --reload --port 8000\`\n` +
+          `- **Or launcher:** \`start_dev.bat\` / \`.\\.venv\\Scripts\\python.exe run.py\`\n\n` +
+          `*(Error details: ${err?.message || "Failed to fetch. Server not responding."})*`
+        : `⚠️ **Request Error**: ${err?.message || "An error occurred while processing your request."}`;
+
+      addMessage({
+        id: `err-${Date.now()}`,
+        role: "assistant",
+        content,
+        timestamp: new Date(),
+      });
+    }
+  };
 
   const handleSendMessage = (textToSend: string, isVoiceTurn: boolean = false) => {
     const text = textToSend.trim();
@@ -46,11 +105,21 @@ export const ChatInput: React.FC = () => {
       isVoice: isVoiceTurn,
     });
 
-    // 2. Transmit via WebSocket voice/chat stream
-    if (isVoiceTurn) {
-      wsClient.sendVoiceChunk(text, conversationId || undefined, activeTripId || undefined);
+    // 2. Set thinking & processing state immediately
+    setIsThinking(true);
+    setVoiceState("PROCESSING");
+
+    // 3. Transmit via WebSocket if connected, otherwise fallback to REST immediately
+    if (wsClient.isOpen()) {
+      const sent = isVoiceTurn
+        ? wsClient.sendVoiceChunk(text, conversationId || undefined, activeTripId || undefined)
+        : wsClient.sendTextMessage(text, conversationId || undefined, activeTripId || undefined);
+
+      if (!sent) {
+        sendViaRest(text, isVoiceTurn);
+      }
     } else {
-      wsClient.sendTextMessage(text, conversationId || undefined, activeTripId || undefined);
+      sendViaRest(text, isVoiceTurn);
     }
 
     setInputText("");

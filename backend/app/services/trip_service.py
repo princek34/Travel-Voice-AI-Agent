@@ -95,8 +95,12 @@ class TripService:
         return saved_itin
 
     @staticmethod
-    def map_db_itinerary_to_schema(db_itin: Itinerary) -> ItinerarySchema:
+    def map_db_itinerary_to_schema(db_itin: Itinerary, trip: Optional[Trip] = None) -> ItinerarySchema:
         """Converts SQLAlchemy Itinerary model with relations to Pydantic ItinerarySchema."""
+        parent_trip = trip or getattr(db_itin, "trip", None)
+        destination = parent_trip.destination if parent_trip and parent_trip.destination else "Trip Itinerary"
+        currency = parent_trip.currency if parent_trip and parent_trip.currency else "USD"
+
         days_list = []
         for d in sorted(db_itin.days, key=lambda x: x.day_number):
             acts = []
@@ -141,9 +145,9 @@ class TripService:
             id=str(db_itin.id),
             trip_id=str(db_itin.trip_id),
             version=db_itin.version,
-            destination="Trip Itinerary",
+            destination=destination,
             total_days=len(days_list),
-            currency="USD",
+            currency=currency,
             total_estimated_cost=float(db_itin.total_estimated_cost or 0.0),
             budget_breakdown=breakdown,
             days=days_list,

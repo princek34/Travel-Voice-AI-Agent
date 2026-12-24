@@ -10,6 +10,7 @@ from backend.app.tools.destination import DestinationSearchTool
 from backend.app.tools.maps import MapsTool
 from backend.app.tools.currency import CurrencyTool
 from backend.app.tools.itinerary import ItineraryTool
+from backend.app.tools.rag import RAGSearchTool
 
 
 class ToolNotFoundError(ToolError):
@@ -134,4 +135,5 @@ def get_default_tool_registry() -> ToolRegistry:
     registry.register(MapsTool())
     registry.register(CurrencyTool())
     registry.register(ItineraryTool())
+    registry.register(RAGSearchTool())
     return registry

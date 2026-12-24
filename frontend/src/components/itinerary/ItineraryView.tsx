@@ -181,6 +181,8 @@ export const ItineraryView: React.FC = () => {
             totalBudget={itinerary.total_estimated_cost}
             currency={itinerary.currency}
             breakdown={itinerary.budget_breakdown}
+            destination={itinerary.destination}
+            totalDays={itinerary.total_days}
           />
 
           <DayTabs
@@ -211,6 +213,7 @@ export const ItineraryView: React.FC = () => {
                   key={activity.id || idx}
                   activity={activity}
                   currency={itinerary.currency}
+                  destination={itinerary.destination}
                 />
               ))
             ) : (
@@ -236,6 +239,8 @@ export const ItineraryView: React.FC = () => {
             totalBudget={itinerary.total_estimated_cost}
             currency={itinerary.currency}
             breakdown={itinerary.budget_breakdown}
+            destination={itinerary.destination}
+            totalDays={itinerary.total_days}
           />
         </div>
       )}

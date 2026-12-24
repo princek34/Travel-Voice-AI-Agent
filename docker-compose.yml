@@ -1,5 +1,3 @@
-version: "3.8"
-
 services:
   # PostgreSQL Database
   postgres:
@@ -51,7 +49,9 @@ services:
       APP_ENV: production
       DEBUG: "false"
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-voyager_admin}:${POSTGRES_PASSWORD:-voyager_secret_pass}@postgres:5432/${POSTGRES_DB:-voyager_db}
+      REDIS_ENABLED: "true"
       REDIS_URL: redis://redis:6379/0
+      TOOLS_MOCK_MODE: ${TOOLS_MOCK_MODE:-true}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       LLM_PROVIDER: ${LLM_PROVIDER:-mock}

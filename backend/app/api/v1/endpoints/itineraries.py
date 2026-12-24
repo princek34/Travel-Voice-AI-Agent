@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,7 +26,7 @@ async def get_active_itinerary(
     if not active_it:
         raise HTTPException(status_code=404, detail="No active itinerary found for this trip")
 
-    return TripService.map_db_itinerary_to_schema(active_it)
+    return TripService.map_db_itinerary_to_schema(active_it, trip=trip)
 
 
 @router.post("/trip/{trip_id}", response_model=ItinerarySchema)
@@ -40,7 +41,7 @@ async def save_itinerary_version(
         raise HTTPException(status_code=404, detail="Trip not found")
 
     saved = await TripService.save_itinerary_version(db, trip_id, itinerary_in)
-    return TripService.map_db_itinerary_to_schema(saved)
+    return TripService.map_db_itinerary_to_schema(saved, trip=trip)
 
 
 @router.post("/trip/{trip_id}/export")
@@ -58,15 +59,16 @@ async def export_itinerary(
     if not active_it:
         raise HTTPException(status_code=404, detail="No active itinerary found")
 
-    schema_itin = TripService.map_db_itinerary_to_schema(active_it)
+    schema_itin = TripService.map_db_itinerary_to_schema(active_it, trip=trip)
     schema_itin.destination = trip.destination
 
     if format.lower() == "json":
         return schema_itin.model_dump()
 
+    safe_dest = re.sub(r"[^a-z0-9_-]+", "_", trip.destination.lower()).strip("_") or "trip"
     md_content = TripService.export_to_markdown(schema_itin)
     return Response(
         content=md_content,
         media_type="text/markdown",
-        headers={"Content-Disposition": f"attachment; filename=itinerary_{trip.destination.lower()}_{trip_id[:8]}.md"},
+        headers={"Content-Disposition": f"attachment; filename=itinerary_{safe_dest}_{trip_id[:8]}.md"},
     )

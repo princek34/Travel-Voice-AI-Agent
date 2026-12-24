@@ -1,7 +1,8 @@
-import React, { useState, useMemo } from "react";
-import { Search, MapPin, Sparkles, Navigation, Calendar, DollarSign, Heart, Compass, Check, Utensils } from "lucide-react";
+import React, { useState, useMemo, useEffect } from "react";
+import { Search, MapPin, Sparkles, Navigation, Calendar, DollarSign, Heart, Compass, Check, Utensils, Hotel, Plane, Shield, ArrowRight } from "lucide-react";
 import { useChatStore } from "../../store/chatStore";
 import { wsClient } from "../../services/ws";
+import { DynamicPlaceImage } from "../common/DynamicPlaceImage";
 
 interface DestinationItem {
   name: string;
@@ -15,9 +16,13 @@ interface DestinationItem {
 
 const ALL_DESTINATIONS: DestinationItem[] = [
   // Sacred Temples & Pilgrimage
+  { name: "Hajipur", country: "India", category: "temples", emoji: "🛕", vibe: "Kaunhara Ghat Sangam, Ramchaura Mandir & Chiniya Bananas", highlights: "Kaunhara Ghat, Ramchaura Temple, Nepali Mandir", langarAvailable: true },
+  { name: "Patna", country: "India", category: "culture", emoji: "🌉", vibe: "JP Ganga Path Marine Drive, Takht Sri Patna Sahib & Golghar", highlights: "Patna Sahib Gurudwara, Marine Drive, Mahavir Mandir", langarAvailable: true },
+  { name: "Vaishali", country: "India", category: "culture", emoji: "🕊️", vibe: "World Peace Pagoda, Ashoka Pillar & Buddha Relic Stupa", highlights: "Vishwa Shanti Stupa, Ashokan Pillar, Buddha Relics", langarAvailable: true },
   { name: "Varanasi", country: "India", category: "temples", emoji: "🛕", vibe: "Kashi Vishwanath, Ganga Aarti & Annapurna Langar", highlights: "Kashi Vishwanath, Dashashwamedh Ghat, Sarnath", langarAvailable: true },
   { name: "Amritsar", country: "India", category: "temples", emoji: "🛕", vibe: "Golden Temple, 24/7 Guru Ka Langar & Wagah Border", highlights: "Sri Harmandir Sahib, Amrit Sarovar, Jallianwala Bagh", langarAvailable: true },
   { name: "Ayodhya", country: "India", category: "temples", emoji: "🛕", vibe: "Ram Janmabhoomi, Sarayu Aarti & Ram Rasoi", highlights: "Ram Mandir, Hanuman Garhi, Kanak Bhawan", langarAvailable: true },
+  { name: "Agra", country: "India", category: "culture", emoji: "🏰", vibe: "Taj Mahal Wonder of World & Agra Fort", highlights: "Taj Mahal, Agra Red Fort, Mehtab Bagh", langarAvailable: false },
   { name: "Tirupati", country: "India", category: "temples", emoji: "🛕", vibe: "Tirumala Balaji Darshan & Free Nitya Annadanam", highlights: "Venkateswara Swamy, Padmavathi Temple, Kapila Theertham", langarAvailable: true },
   { name: "Puri", country: "India", category: "temples", emoji: "🛕", vibe: "Shri Jagannath Temple & 56 Bhog Mahaprasad", highlights: "Jagannath Mandir, Ananda Bazar, Golden Beach", langarAvailable: true },
   { name: "Haridwar", country: "India", category: "temples", emoji: "🛕", vibe: "Har Ki Pauri Ganga Aarti & Shantikunj Ashram", highlights: "Brahma Kund, Mansa Devi, Rishikesh Ghats", langarAvailable: true },
@@ -47,9 +52,11 @@ const ALL_DESTINATIONS: DestinationItem[] = [
   { name: "Dubai", country: "UAE", category: "world", emoji: "🏙️", vibe: "Burj Khalifa, Desert Safaris & Grand Souks", highlights: "Dubai Mall, Fountain Show, Marina", langarAvailable: false },
   { name: "London", country: "UK", category: "world", emoji: "🌉", vibe: "Big Ben, Westminster Abbey & Royal Parks", highlights: "British Museum, London Eye, Tower Bridge", langarAvailable: false },
   { name: "Bangkok", country: "Thailand", category: "world", emoji: "🏯", vibe: "Wat Phra Kaew, Wat Arun & Floating Markets", highlights: "Grand Palace, Emerald Buddha, Chao Phraya", langarAvailable: false },
+  { name: "Zurich", country: "Switzerland", category: "world", emoji: "🇨🇭", vibe: "Alpine Lakes, Historic Altstadt & Fondue", highlights: "Lake Zurich, Uetliberg, Old Town", langarAvailable: false },
 
   // Mountains & Nature
   { name: "Manali", country: "India", category: "mountains", emoji: "⛰️", vibe: "Snow Valleys, Hadimba Temple & Rohtang Pass", highlights: "Solang Valley, Hadimba Devi Mandir, Old Manali", langarAvailable: false },
+  { name: "Shimla", country: "India", category: "mountains", emoji: "🌲", vibe: "The Ridge, Jakhoo Peak & Pine Forests", highlights: "Mall Road, Christ Church, Jakhoo Hill", langarAvailable: false },
   { name: "Jaipur", country: "India", category: "culture", emoji: "🏰", vibe: "Amber Fort, Hawa Mahal & Govind Dev Ji Temple", highlights: "City Palace, Jantar Mantar, Nahargarh", langarAvailable: false },
   { name: "Udaipur", country: "India", category: "culture", emoji: "👑", vibe: "City Palace, Lake Pichola & Jagdish Temple", highlights: "Lake Palace, Jagdish Mandir, Saheliyon Ki Bari", langarAvailable: false },
 ];
@@ -86,8 +93,20 @@ export const DestinationPlannerCard: React.FC<DestinationPlannerCardProps> = ({ 
   const [selectedVibe, setSelectedVibe] = useState("temples");
   const [isLocating, setIsLocating] = useState(false);
   const [locationStatus, setLocationStatus] = useState<string | null>(null);
+  
+  // Real-time grounded estimated breakdown state
+  const [groundedPreview, setGroundedPreview] = useState<{
+    stay: number;
+    transit: number;
+    food: number;
+    activities: number;
+    total: number;
+    tier: string;
+  } | null>(null);
 
   const { addMessage, conversationId } = useChatStore();
+
+  const currentDest = customDestination.trim() || selectedDestination;
 
   // Filter destinations based on category tab & search query
   const filteredDestinations = useMemo(() => {
@@ -98,6 +117,72 @@ export const DestinationPlannerCard: React.FC<DestinationPlannerCardProps> = ({ 
       return matchCat && matchQuery;
     });
   }, [activeCategory, customDestination]);
+
+  const getDefaultCurrencyForCountry = (country: string, cityName: string): string => {
+    const c = country.toLowerCase();
+    const n = cityName.toLowerCase();
+    if (c === "india") return "INR";
+    if (c === "japan") return "JPY";
+    if (c === "france" || c === "italy") return "EUR";
+    if (c === "uk" || c === "united kingdom") return "GBP";
+    if (c === "uae") return "AED";
+    if (c === "switzerland" || n.includes("zurich")) return "CHF";
+    if (c === "thailand") return "THB";
+    return "USD";
+  };
+
+  // Recalculate realistic grounded estimates whenever destination, duration, or currency changes
+  useEffect(() => {
+    let active = true;
+    const fetchEstimate = async () => {
+      try {
+        const res = await fetch("/api/v1/tools/destination-knowledge", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            destination: currentDest,
+            currency,
+            duration_days: durationDays,
+            traveler_count: 1,
+            travel_style: "balanced",
+          }),
+        });
+        if (res.ok && active) {
+          const data = await res.json();
+          if (data.breakdown) {
+            setGroundedPreview({
+              stay: data.breakdown.accommodation,
+              transit: data.breakdown.flights_and_transit,
+              food: data.breakdown.dining_and_food,
+              activities: data.breakdown.activities_and_tickets,
+              total: data.breakdown.total,
+              tier: data.tier,
+            });
+            setBudget(Math.round(data.breakdown.total));
+          }
+        }
+      } catch {
+        // Fallback local calculation
+        const rate = currency === "INR" ? 83.5 : currency === "EUR" ? 0.92 : 1.0;
+        const total = Math.round(180 * durationDays * rate);
+        if (active) {
+          setGroundedPreview({
+            stay: Math.round(total * 0.4),
+            transit: Math.round(total * 0.25),
+            food: Math.round(total * 0.22),
+            activities: Math.round(total * 0.13),
+            total,
+            tier: "moderate",
+          });
+        }
+      }
+    };
+
+    fetchEstimate();
+    return () => {
+      active = false;
+    };
+  }, [currentDest, durationDays, currency]);
 
   // Detect user location
   const handleDetectLocation = () => {
@@ -163,22 +248,22 @@ export const DestinationPlannerCard: React.FC<DestinationPlannerCardProps> = ({ 
   };
 
   return (
-    <div className={`w-full bg-bg-surface border border-border-subtle rounded-2xl p-5 md:p-6 shadow-xl ${compact ? "max-w-xl" : "max-w-2xl mx-auto"}`}>
+    <div className={`w-full bg-bg-surface/90 backdrop-blur-md border border-border-subtle hover:border-amber-400/30 transition-all rounded-2xl p-5 md:p-6 shadow-xl ${compact ? "max-w-xl" : "max-w-2xl mx-auto"} space-y-5`}>
       {/* Card Header */}
-      <div className="flex items-center justify-between pb-4 border-b border-border-subtle/80 mb-5">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 via-orange-500 to-accent-cyan flex items-center justify-center text-white shadow-sm">
+      <div className="flex items-center justify-between pb-4 border-b border-border-subtle/80">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 via-orange-500 to-accent-cyan flex items-center justify-center text-white shadow-md">
             <Compass className="w-5 h-5" />
           </div>
           <div>
             <h3 className="text-base font-bold text-text-primary font-display flex items-center gap-2">
-              <span>Destination & Temple Trip Planner</span>
+              <span>Destination & Grounded Trip Planner</span>
               <span className="text-[10px] bg-amber-500/20 text-amber-300 font-mono px-2 py-0.5 rounded-full border border-amber-500/30">
-                🛕 Langar & Darshan Mode
+                RAG Engine Powered
               </span>
             </h3>
             <p className="text-xs text-text-muted">
-              Search holy temple towns, world destinations, ashrams & free food annakshetra
+              Live place-specific cost calculations for stays, traveling fees, basic food & sightseeing
             </p>
           </div>
         </div>
@@ -196,35 +281,42 @@ export const DestinationPlannerCard: React.FC<DestinationPlannerCardProps> = ({ 
       </div>
 
       {locationStatus && (
-        <div className="mb-4 text-xs font-mono text-accent-cyan bg-accent-cyan/10 border border-accent-cyan/20 px-3 py-1.5 rounded-lg">
+        <div className="text-xs font-mono text-accent-cyan bg-accent-cyan/10 border border-accent-cyan/20 px-3 py-1.5 rounded-lg">
           {locationStatus}
         </div>
       )}
 
       {/* Destination Search & Live Input */}
-      <div className="space-y-3 mb-4">
-        <label className="text-xs font-semibold text-text-primary uppercase tracking-wider font-mono flex items-center gap-1.5">
-          <Search className="w-3.5 h-3.5 text-accent-cyan" />
-          <span>Search or Enter Any Destination / Temple City</span>
+      <div className="space-y-2">
+        <label className="text-xs font-semibold text-text-primary uppercase tracking-wider font-mono flex items-center justify-between">
+          <span className="flex items-center gap-1.5">
+            <Search className="w-3.5 h-3.5 text-accent-cyan" />
+            <span>Search or Enter Any Destination</span>
+          </span>
+          {groundedPreview?.tier && (
+            <span className="text-[10px] text-amber-300 capitalize font-normal">
+              {groundedPreview.tier.replace("_", " ")} Cost Tier
+            </span>
+          )}
         </label>
         
         <div className="relative">
           <input
             type="text"
-            placeholder="Search any temple or city (e.g. Varanasi, Amritsar, Ayodhya, Tirupati, Puri, Haridwar, Kedarnath, Paris...)"
+            placeholder="Type any city or shrine (e.g. Varanasi, Tokyo, Paris, Ayodhya, Bali, Zurich, Goa...)"
             value={customDestination}
             onChange={(e) => {
               setCustomDestination(e.target.value);
               setSelectedDestination(e.target.value);
             }}
-            className="w-full bg-bg-elevated border border-border-subtle focus:border-accent-cyan rounded-xl py-2.5 pl-10 pr-4 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-accent-cyan transition-all"
+            className="w-full bg-bg-elevated border border-border-subtle focus:border-accent-cyan rounded-xl py-3 pl-10 pr-4 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-accent-cyan transition-all"
           />
           <MapPin className="w-4 h-4 text-amber-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
         </div>
       </div>
 
       {/* Category Tabs Filter */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-3 scrollbar-none">
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
         {CATEGORY_TABS.map((tab) => (
           <button
             key={tab.id}
@@ -242,7 +334,7 @@ export const DestinationPlannerCard: React.FC<DestinationPlannerCardProps> = ({ 
       </div>
 
       {/* Scrollable Destination Pills Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-48 overflow-y-auto p-2 bg-bg-elevated/30 rounded-xl border border-border-subtle mb-5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-40 overflow-y-auto p-2 bg-bg-elevated/30 rounded-xl border border-border-subtle">
         {filteredDestinations.map((dest) => {
           const isSelected = selectedDestination.toLowerCase() === dest.name.toLowerCase();
           return (
@@ -252,6 +344,7 @@ export const DestinationPlannerCard: React.FC<DestinationPlannerCardProps> = ({ 
               onClick={() => {
                 setSelectedDestination(dest.name);
                 setCustomDestination(dest.name);
+                setCurrency(getDefaultCurrencyForCountry(dest.country, dest.name));
               }}
               className={`p-2 rounded-xl text-left border transition-all flex flex-col justify-between gap-1 ${
                 isSelected
@@ -277,8 +370,70 @@ export const DestinationPlannerCard: React.FC<DestinationPlannerCardProps> = ({ 
         })}
       </div>
 
+      {/* Live Grounded Price Preview Bar with Dynamic API Photo */}
+      {groundedPreview && (
+        <div className="p-3.5 rounded-xl bg-gradient-to-r from-bg-elevated via-bg-surface to-bg-elevated border border-accent-cyan/20 space-y-2.5">
+          <div className="flex items-center gap-3">
+            <div className="w-16 h-16 rounded-xl overflow-hidden shrink-0 border border-border-subtle/80 shadow-sm">
+              <DynamicPlaceImage
+                query={currentDest}
+                destination={currentDest}
+                alt={currentDest}
+                className="w-full h-full object-cover"
+              />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-mono font-bold text-text-primary uppercase tracking-wider flex items-center gap-1 truncate">
+                  <Sparkles className="w-3.5 h-3.5 text-accent-cyan shrink-0" />
+                  <span className="truncate">Grounded Cost Preview: {currentDest}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setBudget(groundedPreview.total)}
+                  className="text-[10px] font-mono text-accent-cyan hover:underline flex items-center gap-0.5 shrink-0"
+                >
+                  <span>Apply {currency} {groundedPreview.total.toLocaleString()}</span>
+                  <ArrowRight className="w-2.5 h-2.5" />
+                </button>
+              </div>
+              <p className="text-[10px] text-text-muted mt-0.5 line-clamp-1">
+                Authentic prices calibrated for {currentDest} (Stay, Rapido transit & food)
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-4 gap-1.5 text-center text-xs">
+            <div className="bg-bg-surface/80 p-2 rounded-lg border border-border-subtle/60">
+              <span className="text-[10px] text-text-muted block">🏨 Stay</span>
+              <span className="font-mono font-semibold text-amber-400 text-xs">
+                {currency} {groundedPreview.stay.toLocaleString()}
+              </span>
+            </div>
+            <div className="bg-bg-surface/80 p-2 rounded-lg border border-border-subtle/60">
+              <span className="text-[10px] text-text-muted block">🚆 Transit</span>
+              <span className="font-mono font-semibold text-blue-400 text-xs">
+                {currency} {groundedPreview.transit.toLocaleString()}
+              </span>
+            </div>
+            <div className="bg-bg-surface/80 p-2 rounded-lg border border-border-subtle/60">
+              <span className="text-[10px] text-text-muted block">🍲 Food</span>
+              <span className="font-mono font-semibold text-orange-400 text-xs">
+                {currency} {groundedPreview.food.toLocaleString()}
+              </span>
+            </div>
+            <div className="bg-bg-surface/80 p-2 rounded-lg border border-border-subtle/60">
+              <span className="text-[10px] text-text-muted block">🎟️ Activities</span>
+              <span className="font-mono font-semibold text-emerald-400 text-xs">
+                {currency} {groundedPreview.activities.toLocaleString()}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Trip Configuration Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5 p-4 rounded-xl bg-bg-elevated/40 border border-border-subtle">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl bg-bg-elevated/40 border border-border-subtle">
         {/* Duration Days */}
         <div>
           <label className="text-xs font-semibold text-text-muted block mb-2 flex items-center gap-1.5 font-mono">
@@ -320,6 +475,9 @@ export const DestinationPlannerCard: React.FC<DestinationPlannerCardProps> = ({ 
               <option value="EUR">EUR (€)</option>
               <option value="GBP">GBP (£)</option>
               <option value="AED">AED (د.إ)</option>
+              <option value="JPY">JPY (¥)</option>
+              <option value="CHF">CHF (Fr)</option>
+              <option value="THB">THB (฿)</option>
             </select>
             <input
               type="number"
@@ -327,17 +485,17 @@ export const DestinationPlannerCard: React.FC<DestinationPlannerCardProps> = ({ 
               onChange={(e) => setBudget(Number(e.target.value) || 2000)}
               className="flex-1 bg-bg-surface border border-border-subtle text-text-primary text-xs font-mono rounded-lg px-3 py-1.5 focus:outline-none focus:border-accent-cyan"
               step="500"
-              min="500"
+              min="100"
             />
           </div>
         </div>
       </div>
 
       {/* Travel Vibe Selector */}
-      <div className="space-y-2 mb-6">
+      <div className="space-y-2">
         <label className="text-xs font-semibold text-text-muted block font-mono flex items-center gap-1.5">
           <Heart className="w-3.5 h-3.5 text-rose-400" />
-          <span>Select Pilgrimage / Travel Focus</span>
+          <span>Select Travel Style & Focus</span>
         </label>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {VIBE_OPTIONS.map((vibe) => {
@@ -369,9 +527,8 @@ export const DestinationPlannerCard: React.FC<DestinationPlannerCardProps> = ({ 
         className="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-amber-500 via-orange-500 to-accent-cyan text-bg-primary font-bold text-sm shadow-lg shadow-orange-500/25 hover:shadow-orange-500/40 hover:brightness-110 active:scale-[0.99] transition-all flex items-center justify-center gap-2"
       >
         <Sparkles className="w-4 h-4 fill-current" />
-        <span>Create {durationDays}-Day Trip Plan for {customDestination.trim() || selectedDestination}</span>
+        <span>Generate Grounded {durationDays}-Day Plan for {currentDest}</span>
       </button>
     </div>
   );
 };
-

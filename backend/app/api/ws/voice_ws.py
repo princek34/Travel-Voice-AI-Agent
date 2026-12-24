@@ -108,117 +108,147 @@ async def websocket_voice_endpoint(websocket: WebSocket):
                 if msg.get("trip_id"):
                     active_trip_id = msg["trip_id"]
 
-                # Emit Thinking State
-                await manager.send_json(websocket, {
-                    "type": "agent_state",
-                    "state": "thinking",
-                    "user_text": user_text,
-                })
-
-                # Process Turn with Database Session
-                async with async_session_factory() as db:
-                    conv = await ConversationService.get_or_create(
-                        db=db,
-                        conversation_id=conversation_id,
-                        trip_id=active_trip_id,
-                    )
-                    history = await ConversationService.get_conversation_history(db, conversation_id, limit=15)
-
-                    trip_context: Dict[str, Any] = {}
-                    if active_trip_id:
-                        trip = await TripService.get_trip(db, active_trip_id)
-                        if trip:
-                            trip_context = {
-                                "trip_id": str(trip.id),
-                                "destination": trip.destination,
-                                "total_budget": float(trip.total_budget or 1500.0),
-                                "currency": trip.currency or "USD",
-                            }
-                            active_it = next((it for it in trip.itineraries if it.is_active), None)
-                            if active_it:
-                                trip_context["itinerary"] = TripService.map_db_itinerary_to_schema(active_it).model_dump()
-
-                    # Emit Tool Execution Badges
+                try:
+                    # Emit Thinking State
                     await manager.send_json(websocket, {
                         "type": "agent_state",
-                        "state": "executing_tools",
+                        "state": "thinking",
+                        "user_text": user_text,
                     })
 
-                    req = ChatTurnRequest(
-                        conversation_id=conversation_id,
-                        message=user_text,
-                        is_voice=(msg_type == "voice_chunk"),
-                        trip_id=active_trip_id,
-                    )
-
-                    # Execute Agent Turn
-                    turn_res: ChatTurnResponse = await orchestrator.process_turn(
-                        request=req,
-                        conversation_history=history,
-                        active_trip_context=trip_context,
-                    )
-
-                    # Broadcast executed tools
-                    for tc in turn_res.tool_calls:
-                        await manager.send_json(websocket, {
-                            "type": "tool_start",
-                            "tool": tc.name,
-                            "arguments": tc.arguments,
-                        })
-                    for tr in turn_res.tool_results:
-                        await manager.send_json(websocket, {
-                            "type": "tool_end",
-                            "tool": tr.tool_name,
-                            "success": tr.success,
-                        })
-
-                    # Handle Itinerary Creation/Update
-                    if turn_res.itinerary:
-                        if not active_trip_id:
-                            from backend.app.schemas.trip import TripCreate
-                            new_trip = await TripService.create_trip(
-                                db,
-                                TripCreate(
-                                    title=f"{turn_res.itinerary.destination} Trip",
-                                    destination=turn_res.itinerary.destination,
-                                    total_budget=turn_res.itinerary.total_estimated_cost,
-                                    currency=turn_res.itinerary.currency,
-                                ),
+                    # Process Turn with Database Session
+                    async with async_session_factory() as db:
+                        try:
+                            conv = await ConversationService.get_or_create(
+                                db=db,
+                                conversation_id=conversation_id,
+                                trip_id=active_trip_id,
                             )
-                            active_trip_id = str(new_trip.id)
-                            conv.active_trip_id = active_trip_id
+                            effective_trip_id = active_trip_id or (str(conv.active_trip_id) if conv.active_trip_id else None)
+                            history = await ConversationService.get_conversation_history(db, conversation_id, limit=15)
 
-                        turn_res.itinerary.trip_id = active_trip_id
-                        turn_res.active_trip_id = active_trip_id
-                        await TripService.save_itinerary_version(db, active_trip_id, turn_res.itinerary)
+                            trip_context: Dict[str, Any] = {}
+                            if effective_trip_id:
+                                trip = await TripService.get_trip(db, effective_trip_id)
+                                if trip:
+                                    active_it = next((it for it in trip.itineraries if it.is_active), None)
+                                    if trip.start_date and trip.end_date:
+                                        total_days = max(1, (trip.end_date - trip.start_date).days)
+                                    elif active_it and active_it.days:
+                                        total_days = len(active_it.days)
+                                    else:
+                                        total_days = 3
+                                    trip_context = {
+                                        "trip_id": str(trip.id),
+                                        "destination": trip.destination,
+                                        "origin": trip.origin,
+                                        "total_days": total_days,
+                                        "total_budget": float(trip.total_budget or 1500.0),
+                                        "currency": trip.currency or "USD",
+                                    }
+                                    if active_it:
+                                        trip_context["itinerary"] = TripService.map_db_itinerary_to_schema(active_it, trip=trip).model_dump()
 
-                        # Emit Structured Itinerary Update to UI
-                        await manager.send_json(websocket, {
-                            "type": "itinerary_update",
-                            "itinerary": turn_res.itinerary.model_dump(),
-                            "active_trip_id": active_trip_id,
-                        })
+                            # Emit Tool Execution Badges
+                            await manager.send_json(websocket, {
+                                "type": "agent_state",
+                                "state": "executing_tools",
+                            })
 
-                    # Record Turn
-                    await ConversationService.record_turn(
-                        db=db,
-                        conversation_id=conversation_id,
-                        user_text=user_text,
-                        turn_response=turn_res,
-                    )
+                            req = ChatTurnRequest(
+                                conversation_id=conversation_id,
+                                message=user_text,
+                                is_voice=(msg_type == "voice_chunk"),
+                                trip_id=effective_trip_id,
+                            )
 
-                # Emit Speaking State & Spoken Audio Response
-                await manager.send_json(websocket, {
-                    "type": "agent_state",
-                    "state": "speaking",
-                    "spoken_text": turn_res.spoken_text,
-                    "visual_content": turn_res.visual_content,
-                    "tool_calls": [tc.model_dump() for tc in turn_res.tool_calls],
-                    "tool_results": [tr.model_dump() for tr in turn_res.tool_results],
-                    "itinerary": turn_res.itinerary.model_dump() if turn_res.itinerary else None,
-                    "conversation_id": conversation_id,
-                    "active_trip_id": active_trip_id,
-                })
+                            # Execute Agent Turn
+                            turn_res: ChatTurnResponse = await orchestrator.process_turn(
+                                request=req,
+                                conversation_history=history,
+                                active_trip_context=trip_context,
+                            )
+
+                            # Broadcast executed tools
+                            for tc in turn_res.tool_calls:
+                                await manager.send_json(websocket, {
+                                    "type": "tool_start",
+                                    "tool": tc.name,
+                                    "arguments": tc.arguments,
+                                })
+                            for tr in turn_res.tool_results:
+                                await manager.send_json(websocket, {
+                                    "type": "tool_end",
+                                    "tool": tr.tool_name,
+                                    "success": tr.success,
+                                })
+
+                            # Handle Itinerary Creation/Update
+                            if turn_res.itinerary:
+                                switched_trip = effective_trip_id is not None and turn_res.active_trip_id is None
+                                if not effective_trip_id or switched_trip:
+                                    from backend.app.schemas.trip import TripCreate
+                                    new_trip = await TripService.create_trip(
+                                        db,
+                                        TripCreate(
+                                            title=f"{turn_res.itinerary.destination} Trip",
+                                            destination=turn_res.itinerary.destination,
+                                            total_budget=turn_res.itinerary.total_estimated_cost,
+                                            currency=turn_res.itinerary.currency,
+                                        ),
+                                    )
+                                    effective_trip_id = str(new_trip.id)
+                                    conv.active_trip_id = effective_trip_id
+
+                                active_trip_id = effective_trip_id
+                                turn_res.itinerary.trip_id = effective_trip_id
+                                turn_res.active_trip_id = effective_trip_id
+                                await TripService.save_itinerary_version(db, effective_trip_id, turn_res.itinerary)
+
+                                # Emit Structured Itinerary Update to UI
+                                await manager.send_json(websocket, {
+                                    "type": "itinerary_update",
+                                    "itinerary": turn_res.itinerary.model_dump(),
+                                    "active_trip_id": effective_trip_id,
+                                })
+
+                            # Record Turn
+                            await ConversationService.record_turn(
+                                db=db,
+                                conversation_id=conversation_id,
+                                user_text=user_text,
+                                turn_response=turn_res,
+                            )
+
+                            await db.commit()
+                        except Exception:
+                            await db.rollback()
+                            raise
+
+                    # Emit Speaking State & Spoken Audio Response
+                    await manager.send_json(websocket, {
+                        "type": "agent_state",
+                        "state": "speaking",
+                        "spoken_text": turn_res.spoken_text,
+                        "visual_content": turn_res.visual_content,
+                        "tool_calls": [tc.model_dump() for tc in turn_res.tool_calls],
+                        "tool_results": [tr.model_dump() for tr in turn_res.tool_results],
+                        "itinerary": turn_res.itinerary.model_dump() if turn_res.itinerary else None,
+                        "conversation_id": conversation_id,
+                        "active_trip_id": active_trip_id,
+                    })
+                except Exception as exc:
+                    logger.error(f"Error handling message turn in WebSocket: {exc}", exc_info=True)
+                    await manager.send_json(websocket, {
+                        "type": "error",
+                        "message": "Unable to process message. Please try again.",
+                        "conversation_id": conversation_id,
+                    })
+                    await manager.send_json(websocket, {
+                        "type": "agent_state",
+                        "state": "idle",
+                        "conversation_id": conversation_id,
+                    })
 
     except WebSocketDisconnect:
         manager.disconnect(websocket)

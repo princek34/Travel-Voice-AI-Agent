@@ -35,15 +35,24 @@ class GeminiProvider(BaseLLMProvider):
         self.base_url = "https://generativelanguage.googleapis.com/v1beta"
 
     def _convert_messages(self, messages: List[LLMMessage]) -> tuple[Optional[str], List[Dict[str, Any]]]:
-        system_instruction = None
-        contents = []
+        system_instructions = []
+        contents: List[Dict[str, Any]] = []
         for msg in messages:
             if msg.role == "system":
-                system_instruction = msg.content
+                system_instructions.append(msg.content)
             else:
                 role = "user" if msg.role == "user" else "model"
-                contents.append({"role": role, "parts": [{"text": msg.content}]})
-        return system_instruction, contents
+                if contents and contents[-1]["role"] == role:
+                    contents[-1]["parts"].append({"text": msg.content})
+                else:
+                    contents.append({"role": role, "parts": [{"text": msg.content}]})
+        
+        # Gemini requires starting with a user message if contents is non-empty
+        if contents and contents[0]["role"] == "model":
+            contents.insert(0, {"role": "user", "parts": [{"text": "Hello"}]})
+
+        sys_inst = "\n\n".join(system_instructions) if system_instructions else None
+        return sys_inst, contents
 
     async def generate_text(
         self,
@@ -65,11 +74,12 @@ class GeminiProvider(BaseLLMProvider):
         if system_instruction:
             payload["systemInstruction"] = {"parts": [{"text": system_instruction}]}
 
-        url = f"{self.base_url}/models/{self.model}:generateContent?key={self.api_key}"
+        url = f"{self.base_url}/models/{self.model}:generateContent"
+        headers = {"x-goog-api-key": self.api_key}
 
         async with httpx.AsyncClient(timeout=15.0) as client:
             try:
-                res = await client.post(url, json=payload)
+                res = await client.post(url, json=payload, headers=headers)
                 res.raise_for_status()
                 data = res.json()
                 
@@ -107,6 +117,7 @@ class GeminiProvider(BaseLLMProvider):
         response_model: Type[T],
         temperature: Optional[float] = None,
     ) -> T:
+        import re
         schema = response_model.model_json_schema()
         system_instruction = (
             f"You must generate output in strictly valid JSON format matching this JSON schema:\n"
@@ -115,14 +126,14 @@ class GeminiProvider(BaseLLMProvider):
         msgs = [LLMMessage(role="system", content=system_instruction)] + messages
         response = await self.generate_text(msgs, temperature=temperature)
         
-        # Clean potential markdown fences
         clean_text = response.content.strip()
-        if clean_text.startswith("```json"):
-            clean_text = clean_text[7:]
-        if clean_text.startswith("```"):
-            clean_text = clean_text[3:]
-        if clean_text.endswith("```"):
-            clean_text = clean_text[:-3]
+        match = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", clean_text)
+        if match:
+            clean_text = match.group(1).strip()
+        else:
+            match_obj = re.search(r"(\{[\s\S]*\})", clean_text)
+            if match_obj:
+                clean_text = match_obj.group(1).strip()
             
         return response_model.model_validate_json(clean_text.strip())
 
@@ -145,9 +156,10 @@ class GeminiProvider(BaseLLMProvider):
                 error="Missing or unconfigured GEMINI_API_KEY",
             )
         try:
-            url = f"{self.base_url}/models/{self.model}?key={self.api_key}"
+            url = f"{self.base_url}/models/{self.model}"
+            headers = {"x-goog-api-key": self.api_key}
             async with httpx.AsyncClient(timeout=5.0) as client:
-                res = await client.get(url)
+                res = await client.get(url, headers=headers)
                 res.raise_for_status()
             latency = round((time.perf_counter() - start_time) * 1000, 2)
             return ProviderStatus(

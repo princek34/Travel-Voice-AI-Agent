@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from backend.app.core.config import settings
-from backend.app.core.database import init_db
+from backend.app.core.database import engine, init_db
 from backend.app.core.logging import logger
 from backend.app.api.v1.router import api_v1_router
 
@@ -28,6 +28,7 @@ async def lifespan(app: FastAPI):
     yield
 
     logger.info(f"Shutting down {settings.APP_NAME}...")
+    await engine.dispose()
 
 
 # Create FastAPI App

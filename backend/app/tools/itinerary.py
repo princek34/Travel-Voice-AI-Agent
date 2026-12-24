@@ -6,6 +6,7 @@ from typing import Any, ClassVar, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 from backend.app.tools.base import BaseTool
+from backend.app.agents.rag import DestinationKnowledgeEngine, EXCHANGE_RATES
 
 
 class ItineraryInput(BaseModel):
@@ -225,6 +226,46 @@ class ItineraryTool(BaseTool[ItineraryInput, dict]):
         }
 
         city_preset = CITY_PLANS.get(dest)
+        grounded = DestinationKnowledgeEngine.get_grounded_or_inferred(dest)
+        rate = EXCHANGE_RATES.get(curr, 1.0)
+
+        CITY_COORDS = {
+            "Hajipur": (25.6858, 85.2146),
+            "Patna": (25.5941, 85.1376),
+            "Vaishali": (25.9900, 85.1256),
+            "Bodh Gaya": (24.6961, 84.9870),
+            "Varanasi": (25.3176, 82.9739),
+            "Ayodhya": (26.7922, 82.1998),
+            "Amritsar": (31.6340, 74.8723),
+            "Tirupati": (13.6288, 79.4192),
+            "Puri": (19.8135, 85.8312),
+            "Haridwar": (29.9457, 78.1642),
+            "Rishikesh": (30.0869, 78.2676),
+            "Shirdi": (19.7645, 74.4762),
+            "Mathura": (27.4924, 77.6737),
+            "Kedarnath": (30.7346, 79.0669),
+            "Agra": (27.1767, 78.0081),
+            "Jaipur": (26.9124, 75.7873),
+            "Udaipur": (24.5854, 73.7125),
+            "Goa": (15.2993, 74.1240),
+            "Manali": (32.2432, 77.1892),
+            "Shimla": (31.1048, 77.1734),
+            "Tokyo": (35.6762, 139.6503),
+            "Kyoto": (35.0116, 135.7681),
+            "Paris": (48.8566, 2.3522),
+            "Rome": (41.9028, 12.4964),
+            "London": (51.5072, -0.1276),
+            "Dubai": (25.2048, 55.2708),
+            "Bali": (-8.4095, 115.1889),
+            "Bangkok": (13.7563, 100.5018),
+            "Zurich": (47.3769, 8.5417),
+        }
+        base_lat, base_lng = CITY_COORDS.get(grounded.name, CITY_COORDS.get(dest, (20.5937, 78.9629)))
+
+        # Build RAG-backed dynamic fallback days when a city is not explicitly in CITY_PLANS
+        rag_attractions = list(grounded.must_visit_attractions or [])
+        rag_foods = list(grounded.local_food_specialties or [])
+        rag_langar = grounded.free_or_langar_offerings
 
         days = []
         for d in range(1, days_count + 1):
@@ -234,48 +275,71 @@ class ItineraryTool(BaseTool[ItineraryInput, dict]):
                 m_title, m_desc, m_cost, m_cat = plan["morning"]
                 a_title, a_desc, a_cost, a_cat = plan["afternoon"]
                 e_title, e_desc, e_cost, e_cat = plan["evening"]
+                # Convert USD preset costs into target currency if INR/JPY/etc.
+                if curr != "USD":
+                    m_cost = round(m_cost * rate, 2)
+                    a_cost = round(a_cost * rate, 2)
+                    e_cost = round(e_cost * rate, 2)
+            elif rag_attractions:
+                # Cycle through REAL grounded attractions & local foods for this specific city
+                att_m = rag_attractions[((d - 1) * 2) % len(rag_attractions)]
+                att_e = rag_attractions[((d - 1) * 2 + 1) % len(rag_attractions)]
+                food_item = rag_foods[(d - 1) % len(rag_foods)] if rag_foods else None
+
+                theme = f"{att_m.get('title', dest)} & {att_e.get('title', 'Local Highlights')}"
+                m_title = att_m.get("title", f"{dest} Morning Sightseeing")
+                m_desc = att_m.get("desc", f"Explore {m_title} in {dest}.")
+                m_cost = round(float(att_m.get("cost_usd", 0.0)) * rate, 2)
+                m_cat = att_m.get("category", "attraction")
+
+                if d == 1 and rag_langar:
+                    a_title = rag_langar.get("title", f"{dest} Community Prasad")
+                    a_desc = f"{rag_langar.get('menu', 'Wholesome satvik meal')} ({rag_langar.get('timing', 'Midday')})."
+                    a_cost = 0.0
+                    a_cat = "dining"
+                elif food_item:
+                    a_title = food_item.get("item", f"{dest} Local Cuisine")
+                    a_desc = f"Enjoy authentic {food_item.get('meal_type', 'regional meal')} specialty in {dest}."
+                    a_cost = round(float(food_item.get("cost_usd", 5.0)) * rate, 2)
+                    a_cat = "dining"
+                else:
+                    a_title = f"{dest} Regional Culinary Tasting"
+                    a_desc = f"Sample authentic local recipes in central {dest}."
+                    a_cost = round(grounded.cost_profile.daily_food_per_person_usd.get("standard", 15.0) * 0.4 * rate, 2)
+                    a_cat = "dining"
+
+                e_title = att_e.get("title", f"{dest} Evening Walk")
+                e_desc = att_e.get("desc", f"Relaxed evening visit to {e_title} in {dest}.")
+                e_cost = round(float(att_e.get("cost_usd", 0.0)) * rate, 2)
+                e_cat = att_e.get("category", "leisure")
             else:
                 if d == 1:
                     theme = f"Arrival & Historic Heart of {dest}"
-                    m_title = f"{dest} Historic Landmark & Central Plaza"
-                    m_desc = f"Orientation walk and exploration of {dest}'s iconic central heritage landmark."
-                    m_cost = 15.0
+                    m_title = f"{dest} Heritage Quarter & Orientation"
+                    m_desc = f"Morning exploration of {dest}'s historic core and architecture."
+                    m_cost = round(15.0 * rate, 2)
                     m_cat = "attraction"
-                    a_title = f"Local Flavor Tasting Lunch & Market"
-                    a_desc = f"Sample renowned local specialties at the vibrant central food market."
-                    a_cost = 30.0
+                    a_title = f"{dest} Traditional Food Market"
+                    a_desc = f"Sample renowned regional specialties in {dest}."
+                    a_cost = round(20.0 * rate, 2)
                     a_cat = "dining"
-                    e_title = f"Sunset Vista & Welcome Dinner"
-                    e_desc = f"Panoramic rooftop views of {dest} followed by an authentic dinner."
-                    e_cost = 45.0
-                    e_cat = "dining"
-                elif d == 2:
-                    theme = f"Art, Architecture & Vibrant Quarters"
-                    m_title = f"{dest} Contemporary Arts Museum"
-                    m_desc = f"Explore curated modern art exhibitions and architectural highlights."
-                    m_cost = 20.0
-                    m_cat = "attraction"
-                    a_title = f"Artisan Coffee & Boutique District"
-                    a_desc = f"Leisurely stroll through charming boutique lanes and specialty cafes."
-                    a_cost = 25.0
-                    a_cat = "dining"
-                    e_title = f"Traditional Cultural Dinner"
-                    e_desc = f"Multi-course culinary journey at a highly-rated regional bistro."
-                    e_cost = 50.0
+                    e_title = f"{dest} Sunset Promenade & Dinner"
+                    e_desc = f"Golden hour views of {dest} followed by dinner."
+                    e_cost = round(30.0 * rate, 2)
                     e_cat = "dining"
                 else:
-                    theme = f"Scenic Excursion & Hidden Gems - Day {d}"
-                    m_title = f"Scenic Nature & Panorama Trail in {dest}"
-                    m_desc = f"Morning excursion into lush botanical gardens and scenic viewpoints."
-                    m_cost = 15.0
-                    m_cat = "leisure"
-                    a_title = f"Regional Cuisine Masterclass / Lunch"
-                    a_desc = f"Interactive food sampling and regional delicacies."
-                    a_cost = 35.0
+                    theme = f"Culture, Views & Hidden Gems - Day {d}"
+                    m_title = f"{dest} Cultural Museum & Gallery"
+                    m_desc = f"Curated art, history, and local heritage in {dest}."
+                    m_cost = round(15.0 * rate, 2)
+                    m_cat = "attraction"
+                    a_title = f"{dest} Artisan Cafes & Lanes"
+                    a_desc = f"Leisurely afternoon across charming districts in {dest}."
+                    a_cost = round(18.0 * rate, 2)
                     a_cat = "dining"
-                    e_title = f"Farewell Promenade & Night Lights"
-                    e_desc = f"Reflective evening walk along illuminated plazas with local desserts."
-                    e_cost = 35.0
+                    e_title = f"{dest} Evening Panorama & Dining"
+                    e_desc = f"Evening views and local cuisine in {dest}."
+                    e_cost = round(28.0 * rate, 2)
                     e_cat = "dining"
 
             activities = [
@@ -288,9 +352,9 @@ class ItineraryTool(BaseTool[ItineraryInput, dict]):
                     "duration_minutes": 120,
                     "estimated_cost": m_cost,
                     "category": m_cat,
-                    "location_name": f"{dest} Center",
-                    "latitude": 35.6762,
-                    "longitude": 139.6503,
+                    "location_name": f"{m_title}, {dest}",
+                    "latitude": round(base_lat + 0.008 * d, 4),
+                    "longitude": round(base_lng + 0.006 * d, 4),
                     "weather_suitable": "Indoor / Outdoor",
                     "sort_order": 1,
                 },
@@ -304,8 +368,8 @@ class ItineraryTool(BaseTool[ItineraryInput, dict]):
                     "estimated_cost": a_cost,
                     "category": a_cat,
                     "location_name": f"{dest} District",
-                    "latitude": 35.6895,
-                    "longitude": 139.6917,
+                    "latitude": round(base_lat + 0.004 * d, 4),
+                    "longitude": round(base_lng - 0.005 * d, 4),
                     "weather_suitable": "Indoor",
                     "sort_order": 2,
                 },
@@ -318,9 +382,9 @@ class ItineraryTool(BaseTool[ItineraryInput, dict]):
                     "duration_minutes": 120,
                     "estimated_cost": e_cost,
                     "category": e_cat,
-                    "location_name": f"{dest} Promenade",
-                    "latitude": 35.6580,
-                    "longitude": 139.7514,
+                    "location_name": f"{e_title}, {dest}",
+                    "latitude": round(base_lat - 0.006 * d, 4),
+                    "longitude": round(base_lng + 0.004 * d, 4),
                     "weather_suitable": "Outdoor",
                     "sort_order": 3,
                 },
@@ -329,30 +393,51 @@ class ItineraryTool(BaseTool[ItineraryInput, dict]):
             days.append({
                 "day_number": d,
                 "theme": theme,
-                "weather_summary": "☀️ 22°C Clear & Pleasant",
-                "day_estimated_cost": sum(a["estimated_cost"] for a in activities),
+                "weather_summary": grounded.weather_summary,
+                "day_estimated_cost": round(sum(a["estimated_cost"] for a in activities), 2),
                 "activities": activities,
             })
 
-        breakdown = {
-            "accommodation": round(budget * 0.40, 2),
-            "flights_and_transit": round(budget * 0.30, 2),
-            "dining_and_food": round(budget * 0.18, 2),
-            "activities_and_tickets": round(budget * 0.12, 2),
-            "emergency_buffer": 0.0,
-            "total": budget,
-        }
+        # Calculate realistic grounded pricing based on destination & current situation
+        grounded_data = DestinationKnowledgeEngine.calculate_grounded_pricing(
+            destination=dest,
+            duration_days=days_count,
+            traveler_count=1,
+            target_currency=curr,
+            travel_style=input_data.travel_style,
+        )
+
+        grounded_breakdown = grounded_data["breakdown"]
+        
+        # If user gave a specific non-default budget, scale breakdown proportionally, else use exact grounded prices
+        if input_data.total_budget and input_data.total_budget != 1500.0:
+            scale = input_data.total_budget / max(1.0, grounded_breakdown["total"])
+            breakdown = {
+                "accommodation": round(grounded_breakdown["accommodation"] * scale, 2),
+                "flights_and_transit": round(grounded_breakdown["flights_and_transit"] * scale, 2),
+                "dining_and_food": round(grounded_breakdown["dining_and_food"] * scale, 2),
+                "activities_and_tickets": round(grounded_breakdown["activities_and_tickets"] * scale, 2),
+                "emergency_buffer": round(grounded_breakdown["emergency_buffer"] * scale, 2),
+                "total": round(input_data.total_budget, 2),
+            }
+            effective_total = round(input_data.total_budget, 2)
+        else:
+            breakdown = grounded_breakdown
+            effective_total = grounded_breakdown["total"]
+
+        intel = grounded_data.get("grounded_intel", {})
+        notes_str = f"Curated {days_count}-day itinerary for {dest} ({grounded_data.get('tier', 'standard').replace('_', ' ').title()} cost tier). Best Season: {intel.get('best_season', 'Spring/Autumn')}. Transit: {intel.get('local_transit_tip', 'Local passes')}"
 
         return {
             "trip_id": str(uuid.uuid4()),
             "destination": dest,
             "total_days": days_count,
             "currency": curr,
-            "total_estimated_cost": budget,
+            "total_estimated_cost": effective_total,
             "version": 1,
             "budget_breakdown": breakdown,
             "days": days,
-            "notes": f"Curated {days_count}-day itinerary for {dest} emphasizing {', '.join(interests)}.",
+            "notes": notes_str,
         }
 
     def _modify_itinerary(self, input_data: ItineraryInput) -> dict[str, Any]:
@@ -365,6 +450,13 @@ class ItineraryTool(BaseTool[ItineraryInput, dict]):
         slot = input_data.slot or "Afternoon"
 
         days = itin.get("days", [])
+        old_days_total = round(
+            sum(
+                sum(float(a.get("estimated_cost", 0.0)) for a in d.get("activities", []))
+                for d in days
+            ),
+            2,
+        )
         modified_day_obj = None
 
         for day in days:
@@ -375,14 +467,17 @@ class ItineraryTool(BaseTool[ItineraryInput, dict]):
         if modified_day_obj is None and days:
             modified_day_obj = days[0]
 
+        new_cat = input_data.activity_category or "leisure"
+
         if modified_day_obj:
             activities = modified_day_obj.get("activities", [])
             new_title = input_data.activity_title or "Updated Custom Activity"
             new_desc = input_data.activity_description or f"Customized activity in {slot.lower()} slot."
             new_cost = input_data.activity_cost if input_data.activity_cost is not None else 25.0
-            new_cat = input_data.activity_category or "leisure"
 
             if mod_type == "add_activity":
+                existing_lat = activities[0].get("latitude", 20.5937) if activities else 20.5937
+                existing_lng = activities[0].get("longitude", 78.9629) if activities else 78.9629
                 activities.append({
                     "id": str(uuid.uuid4()),
                     "time_slot": slot,
@@ -393,8 +488,8 @@ class ItineraryTool(BaseTool[ItineraryInput, dict]):
                     "estimated_cost": new_cost,
                     "category": new_cat,
                     "location_name": f"{itin.get('destination', 'City')} Center",
-                    "latitude": 35.6800,
-                    "longitude": 139.7000,
+                    "latitude": existing_lat,
+                    "longitude": existing_lng,
                     "weather_suitable": "Indoor / Outdoor",
                     "sort_order": len(activities) + 1,
                     "is_recently_modified": True,
@@ -402,7 +497,8 @@ class ItineraryTool(BaseTool[ItineraryInput, dict]):
             elif mod_type == "remove_activity":
                 for idx, a in enumerate(activities):
                     if a.get("time_slot", "").lower() == slot.lower():
-                        activities.pop(idx)
+                        removed = activities.pop(idx)
+                        new_cat = removed.get("category") or new_cat
                         break
             else:  # replace_activity or modify
                 found = False
@@ -422,8 +518,24 @@ class ItineraryTool(BaseTool[ItineraryInput, dict]):
                     activities[0]["is_recently_modified"] = True
 
             # Recalculate day cost
-            modified_day_obj["day_estimated_cost"] = sum(float(a.get("estimated_cost", 0.0)) for a in activities)
+            modified_day_obj["day_estimated_cost"] = round(sum(float(a.get("estimated_cost", 0.0)) for a in activities), 2)
             modified_day_obj["activities"] = activities
+
+        # Recalculate total itinerary cost using exact activity delta to avoid double-counting breakdown buckets
+        if days:
+            old_total = float(itin.get("total_estimated_cost", 0.0))
+            new_days_total = round(sum(float(d.get("day_estimated_cost", 0.0)) for d in days), 2)
+            delta = round(new_days_total - old_days_total, 2)
+            breakdown = itin.get("budget_breakdown")
+            if isinstance(breakdown, dict):
+                bucket_key = "dining_and_food" if new_cat == "dining" else "activities_and_tickets"
+                breakdown[bucket_key] = round(max(0.0, float(breakdown.get(bucket_key, 0.0)) + delta), 2)
+                new_total = round(max(0.0, old_total + delta), 2)
+                breakdown["total"] = new_total
+                itin["budget_breakdown"] = breakdown
+                itin["total_estimated_cost"] = new_total
+            else:
+                itin["total_estimated_cost"] = new_days_total
 
         # Increment itinerary version
         current_version = itin.get("version", 1)

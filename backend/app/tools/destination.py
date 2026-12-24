@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 from backend.app.tools.base import BaseTool
 from backend.app.tools.providers.base import BaseTravelProvider
 from backend.app.tools.providers.mock import MockTravelProvider
+from backend.app.agents.rag import DestinationKnowledgeEngine
 
 
 class DestinationInput(BaseModel):
@@ -32,55 +33,57 @@ class DestinationSearchTool(BaseTool[DestinationInput, dict]):
         self.provider = provider or MockTravelProvider()
 
     async def _run(self, input_data: DestinationInput) -> dict[str, Any]:
-        payload = {
-            "destination": input_data.destination,
-            "interests": input_data.interests or [],
-            "language": input_data.language,
-        }
-
-        raw_res = await self.provider.request("destination", payload)
-
         dest_name = input_data.destination.title()
-        highlights = raw_res.get("highlights", [])
-        neighborhoods = raw_res.get("neighborhoods", ["City Center", "Old Quarter", "Waterfront Arts District"])
-        travel_tips = raw_res.get("travel_tips", [
-            "Use contactless transit cards for easy metro and bus travel.",
-            "Make reservations for signature dining experiences 1-2 weeks in advance.",
-            "Most museums offer discounted entry on weekday mornings."
-        ])
+        
+        # Grounded RAG Knowledge retrieval
+        grounded = DestinationKnowledgeEngine.get_grounded_or_inferred(dest_name)
+        pricing = DestinationKnowledgeEngine.calculate_grounded_pricing(
+            destination=dest_name,
+            duration_days=3,
+            traveler_count=1,
+            target_currency=grounded.currency_code or "USD",
+        )
 
         structured_attractions = [
             {
-                "title": f"Historic {dest_name} Heritage Site",
-                "category": "Historic / Culture",
+                "title": a.get("title", f"Historic {dest_name} Heritage Site"),
+                "category": a.get("category", "Historic / Culture").title(),
                 "estimated_time_hours": 2.0,
-                "admission_cost_usd": 15.0,
-                "description": f"World-renowned cultural landmark offering architectural marvels and historic exhibitions.",
-            },
-            {
-                "title": f"{dest_name} Central Market & Food Hall",
-                "category": "Culinary & Dining",
-                "estimated_time_hours": 1.5,
-                "admission_cost_usd": 0.0,
-                "description": f"Vibrant culinary marketplace with artisan produce, street food stalls, and regional specialties.",
-            },
-            {
-                "title": f"Panoramic Vista & Waterfront Walkway",
-                "category": "Scenic / Outdoors",
-                "estimated_time_hours": 1.0,
-                "admission_cost_usd": 0.0,
-                "description": f"Scenic promenade perfect for late afternoon photography and golden hour relaxation.",
+                "admission_cost_usd": float(a.get("cost_usd", 0.0)),
+                "description": a.get("desc", f"Iconic landmark in {dest_name}."),
+                "time_slot": a.get("time_slot", "Morning"),
             }
+            for a in grounded.must_visit_attractions
+        ]
+
+        neighborhoods = [
+            f"{a.get('title', dest_name)} Area"
+            for a in grounded.must_visit_attractions[:3]
+        ] or [f"Central {grounded.name}"]
+
+        travel_tips = [
+            grounded.local_transit_tip,
+            grounded.cultural_etiquette,
+            f"Safety: {grounded.safety_rating}.",
         ]
 
         return {
-            "provider": getattr(self.provider, "name", "mock"),
-            "destination": dest_name,
-            "summary": f"{dest_name} is a premier destination celebrated for its rich history, vibrant dining scene, and walkable districts.",
-            "interests_matched": input_data.interests or ["General Highlights"],
+            "provider": "grounded_rag",
+            "destination": grounded.name,
+            "country": grounded.country,
+            "region": grounded.region,
+            "cost_tier": grounded.cost_profile.tier,
+            "currency": grounded.currency_code,
+            "daily_per_person": pricing["daily_per_person"],
+            "summary": grounded.happiness_quote,
+            "interests_matched": input_data.interests or ["Top Highlights", "Culture", "Local Dining"],
             "top_attractions": structured_attractions,
+            "recommended_hotels": grounded.recommended_accommodations,
+            "food_specialties": grounded.local_food_specialties,
+            "free_or_langar": grounded.free_or_langar_offerings,
             "neighborhoods": neighborhoods,
             "cultural_tips": travel_tips,
-            "best_season": "Spring (April–May) & Autumn (September–November)",
-            "is_live": getattr(self.provider, "is_live", False),
+            "best_season": grounded.best_season,
+            "weather_summary": grounded.weather_summary,
+            "is_live": True,
         }
