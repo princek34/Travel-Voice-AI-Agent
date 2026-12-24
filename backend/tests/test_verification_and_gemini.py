@@ -145,11 +145,11 @@ def test_factory_auto_selects_gemini_when_openai_key_missing():
         LLM_PROVIDER="openai",
         OPENAI_API_KEY="",
         GEMINI_API_KEY="AIzaRealConfiguredKeyValue12345",
-        GEMINI_MODEL="gemini-flash-latest",
+        GEMINI_MODEL="gemini-flash-lite-latest",
     )
     provider = get_llm_provider(custom_settings=cfg)
     assert isinstance(provider, GeminiProvider)
-    assert provider.model == "gemini-flash-latest"
+    assert provider.model == "gemini-flash-lite-latest"
     assert provider.timeout_seconds == 30.0
 
 

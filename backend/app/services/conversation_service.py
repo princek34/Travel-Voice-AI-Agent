@@ -126,7 +126,7 @@ class ConversationService:
         if user_id:
             stmt = stmt.where(Conversation.user_id == user_id)
         stmt = stmt.order_by(Conversation.updated_at.desc()).limit(limit)
-        res = await db.execute(stmt)
+        res = await db.execute(stmt.execution_options(populate_existing=True))
         return list(res.scalars().all())
 
     @staticmethod
@@ -134,8 +134,17 @@ class ConversationService:
         db: AsyncSession,
         conversation_id: str,
     ) -> Optional[Conversation]:
-        repo = ConversationRepository(db)
-        return await repo.get_with_messages(conversation_id)
+        from sqlalchemy import select
+        from sqlalchemy.orm import selectinload
+
+        stmt = (
+            select(Conversation)
+            .where(Conversation.id == conversation_id)
+            .options(selectinload(Conversation.messages))
+            .execution_options(populate_existing=True)
+        )
+        res = await db.execute(stmt)
+        return res.scalars().first()
 
     @staticmethod
     async def delete_conversation(

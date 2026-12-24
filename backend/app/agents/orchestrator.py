@@ -592,10 +592,20 @@ class AgentOrchestrator:
             clean_lines = [
                 re.sub(r"[*#`>|_\[\]()]", "", l).strip()
                 for l in visual_text.split("\n")
-                if l.strip() and not l.strip().startswith(("#", "|", "```"))
+                if l.strip() and not l.strip().startswith(("#", "|", "```", "*", "-"))
             ]
+            if not clean_lines:
+                clean_lines = [
+                    re.sub(r"[*#`>|_\[\]()]", "", l).strip()
+                    for l in visual_text.split("\n")
+                    if l.strip() and not l.strip().startswith(("#", "|", "```"))
+                ]
             if clean_lines:
-                return clean_lines[0][:240]
+                # Join first couple short lines into a natural spoken sentence
+                spoken = clean_lines[0]
+                if len(spoken.split()) < 8 and len(clean_lines) > 1:
+                    spoken = f"{spoken}. {clean_lines[1]}"
+                return spoken[:240]
 
         dest = intent_res.entities.destination or "your destination"
         intent = intent_res.intent

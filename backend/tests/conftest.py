@@ -10,6 +10,7 @@ os.environ["APP_ENV"] = "test"
 os.environ["DEBUG"] = "true"
 os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///:memory:"
 os.environ["PREFER_LIVE_FREE_APIS"] = "false"
+os.environ["LLM_PROVIDER"] = "mock"
 
 from backend.app.core.database import Base, get_db
 from backend.app.main import app

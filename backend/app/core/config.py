@@ -72,7 +72,7 @@ class Settings(BaseSettings):
     OPENAI_MAX_TOKENS: int = 1500
 
     GEMINI_API_KEY: Optional[str] = None
-    GEMINI_MODEL: str = "gemini-flash-latest"
+    GEMINI_MODEL: str = "gemini-flash-lite-latest"
     GEMINI_TIMEOUT_SECONDS: float = 30.0
 
     ANTHROPIC_API_KEY: Optional[str] = None

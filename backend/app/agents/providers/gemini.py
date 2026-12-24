@@ -30,7 +30,7 @@ class GeminiProvider(BaseLLMProvider):
     def __init__(
         self,
         api_key: Optional[str] = None,
-        model: str = "gemini-flash-latest",
+        model: str = "gemini-flash-lite-latest",
         temperature: float = 0.7,
         max_tokens: int = 2048,
         timeout_seconds: float = 30.0,
