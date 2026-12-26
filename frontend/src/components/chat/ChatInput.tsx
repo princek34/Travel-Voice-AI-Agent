@@ -243,7 +243,7 @@ export const ChatInput: React.FC = () => {
   };
 
   return (
-    <div className="relative p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-slate-800/80 bg-[#0b1220]/90 backdrop-blur-xl">
+    <div className="relative p-2.5 sm:p-3 border-t border-slate-800/80 bg-[#0b1220]/90 backdrop-blur-xl">
       <LiveTranscriptBubble />
 
       <div className="flex items-end gap-2.5 max-w-4xl mx-auto">

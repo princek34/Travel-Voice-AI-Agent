@@ -11,56 +11,21 @@ import { ChatInput } from "../chat/ChatInput";
 import { ItineraryView } from "../itinerary/ItineraryView";
 import { OrbVisualizer } from "../voice/OrbVisualizer";
 import { useWebSocket } from "../../hooks/useWebSocket";
-import { MessageSquare, Map } from "lucide-react";
+import { MessageSquare, Map, Briefcase, User } from "lucide-react";
 
 export const MainLayout: React.FC = () => {
   useWebSocket();
 
   const [activeMobileTab, setActiveMobileTab] = useState<"chat" | "itinerary">("chat");
   const itinerary = useItineraryStore((state) => state.itinerary);
-  const isAuthModalOpen = useTripStore((state) => state.isAuthModalOpen);
+  const { isAuthModalOpen, toggleSidebar, setUserProfileModalOpen } = useTripStore();
 
   return (
-    <div className="flex h-[100dvh] w-full text-text-primary overflow-hidden">
+    <div className="flex h-[100dvh] w-full text-text-primary overflow-hidden bg-[#070b12]">
       <Sidebar />
 
       <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
         <Header />
-
-        {/* Mobile Segmented Workspace Switcher */}
-        <div className="flex md:hidden px-3 py-2 border-b border-slate-800/80 bg-[#0b1220]/90 backdrop-blur-md shrink-0">
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-900/90 border border-slate-800 w-full">
-            <button
-              type="button"
-              onClick={() => setActiveMobileTab("chat")}
-              className={`py-2 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
-                activeMobileTab === "chat"
-                  ? "bg-gradient-to-r from-cyan-500/20 to-teal-500/20 text-cyan-200 border border-cyan-400/35 shadow-sm"
-                  : "text-slate-400 hover:text-slate-200 border border-transparent"
-              }`}
-            >
-              <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Concierge</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveMobileTab("itinerary")}
-              className={`py-2 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
-                activeMobileTab === "itinerary"
-                  ? "bg-gradient-to-r from-cyan-500/20 to-teal-500/20 text-cyan-200 border border-cyan-400/35 shadow-sm"
-                  : "text-slate-400 hover:text-slate-200 border border-transparent"
-              }`}
-            >
-              <Map className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">
-                {itinerary ? itinerary.destination : "Roadmap"}
-              </span>
-              {itinerary && activeMobileTab !== "itinerary" && (
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-              )}
-            </button>
-          </div>
-        </div>
 
         {/* Dual-Pane Workspace */}
         <main className="flex-1 min-h-0 flex overflow-hidden">
@@ -70,7 +35,6 @@ export const MainLayout: React.FC = () => {
               activeMobileTab === "chat" ? "flex" : "hidden md:flex"
             }`}
           >
-            {/* Compact State-Aware Voice Control Deck */}
             <div className="px-4 py-3 border-b border-slate-800/70 bg-gradient-to-b from-slate-900/70 to-transparent shrink-0">
               <OrbVisualizer
                 size="sm"
@@ -92,7 +56,65 @@ export const MainLayout: React.FC = () => {
           </section>
         </main>
 
-        <StatusBar />
+        {/* Native Mobile Bottom Navigation Bar */}
+        <nav
+          aria-label="Mobile app navigation"
+          className="md:hidden grid grid-cols-4 gap-1 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-[#090f19]/98 border-t border-slate-800/90 backdrop-blur-xl shrink-0 z-30"
+        >
+          <button
+            type="button"
+            onClick={() => setActiveMobileTab("chat")}
+            className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10.5px] font-semibold transition-all ${
+              activeMobileTab === "chat"
+                ? "text-cyan-300 bg-cyan-500/12"
+                : "text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            <MessageSquare className="w-5 h-5" />
+            <span>Concierge</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveMobileTab("itinerary")}
+            className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10.5px] font-semibold transition-all ${
+              activeMobileTab === "itinerary"
+                ? "text-cyan-300 bg-cyan-500/12"
+                : "text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            <span className="relative">
+              <Map className="w-5 h-5" />
+              {itinerary && activeMobileTab !== "itinerary" && (
+                <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              )}
+            </span>
+            <span>Roadmap</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            className="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10.5px] font-semibold text-slate-400 hover:text-slate-200 transition-all"
+          >
+            <Briefcase className="w-5 h-5" />
+            <span>Trips</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setUserProfileModalOpen(true)}
+            className="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10.5px] font-semibold text-slate-400 hover:text-slate-200 transition-all"
+          >
+            <User className="w-5 h-5" />
+            <span>Profile</span>
+          </button>
+        </nav>
+
+        {/* Desktop Status Bar (hidden on mobile so bottom dock feels native) */}
+        <div className="hidden md:block shrink-0">
+          <StatusBar />
+        </div>
 
         <UserProfileModal />
         <AuthModal
