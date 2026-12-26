@@ -1,5 +1,5 @@
 import React from "react";
-import { Star, MapPin, ExternalLink, Check } from "lucide-react";
+import { Star, MapPin, Check } from "lucide-react";
 import { Badge } from "../common/Badge";
 
 interface HotelCardProps {
@@ -85,17 +85,9 @@ export const HotelCard: React.FC<HotelCardProps> = ({
             <span className="text-[10px] text-text-muted ml-1">/ night</span>
           </div>
 
-          {bookingUrl && (
-            <a
-              href={bookingUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-xs text-text-secondary hover:text-accent-cyan transition-colors"
-            >
-              <span>View</span>
-              <ExternalLink className="w-3 h-3" />
-            </a>
-          )}
+          <span className="text-[11px] font-mono text-text-muted">
+            {currency} {totalStayPrice.toLocaleString()} total
+          </span>
         </div>
       </div>
     </div>

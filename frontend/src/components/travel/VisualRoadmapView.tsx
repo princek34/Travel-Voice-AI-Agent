@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Itinerary } from "../../types/itinerary";
 import { API_BASE } from "../../services/api";
 import {
-  MapPin, Sparkles, Clock, ShieldCheck, Info, ExternalLink, Compass,
-  ChevronDown, ChevronUp, Navigation, Calendar, X, ChevronsDownUp,
+  MapPin, Sparkles, Clock, ShieldCheck, Info, Compass,
+  ChevronDown, ChevronUp, Calendar, X, ChevronsDownUp,
 } from "lucide-react";
 import { Badge } from "../common/Badge";
 import { getDestinationPhotoInfo } from "../../utils/destinationImages";
@@ -164,10 +164,7 @@ export const VisualRoadmapView: React.FC<VisualRoadmapViewProps> = ({
     }, 40);
   };
 
-  const mapsLink = (place: string) =>
-    `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-      `${place}, ${itinerary.destination}`
-    )}`;
+  // Toggle helper handles smooth expand/collapse
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -488,16 +485,9 @@ export const VisualRoadmapView: React.FC<VisualRoadmapViewProps> = ({
                                     <span>{act.duration_minutes || 90} min</span>
                                   </span>
 
-                                  <a
-                                    href={mapsLink(act.location_name || act.title)}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 font-semibold shrink-0"
-                                    title="Open in Google Maps"
-                                  >
-                                    <Navigation className="w-3 h-3" />
-                                    <span>Map</span>
-                                  </a>
+                                  <span className="capitalize text-[10px] font-mono text-slate-500 truncate">
+                                    {act.category || "highlight"}
+                                  </span>
                                 </div>
                               </div>
                             </div>
@@ -517,7 +507,7 @@ export const VisualRoadmapView: React.FC<VisualRoadmapViewProps> = ({
                             className="text-[11px] font-semibold text-cyan-300 hover:text-cyan-200 inline-flex items-center gap-1"
                           >
                             <span>Open detailed Day {day.day_number} timeline</span>
-                            <ExternalLink className="w-3 h-3" />
+                            <Calendar className="w-3 h-3" />
                           </button>
                         </div>
                       )}
@@ -558,17 +548,6 @@ export const VisualRoadmapView: React.FC<VisualRoadmapViewProps> = ({
                   {src.tool.replace("_", " ")}:
                 </span>
                 <span>{src.source_name}</span>
-                {src.source_url && (
-                  <a
-                    href={src.source_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-cyan-300 hover:underline inline-flex items-center"
-                    title="Verify source"
-                  >
-                    <ExternalLink className="w-2.5 h-2.5" />
-                  </a>
-                )}
               </div>
             ))}
           </div>
@@ -619,15 +598,14 @@ export const VisualRoadmapView: React.FC<VisualRoadmapViewProps> = ({
                   </p>
                 )}
               </div>
-              <a
-                href={mapsLink(selectedPhotoModal.title)}
-                target="_blank"
-                rel="noreferrer"
-                className="px-3 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+              <button
+                type="button"
+                onClick={() => setSelectedPhotoModal(null)}
+                className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/70 text-slate-100 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
               >
-                <Navigation className="w-3.5 h-3.5" />
-                <span>Maps</span>
-              </a>
+                <X className="w-3.5 h-3.5" />
+                <span>Close</span>
+              </button>
             </div>
           </div>
         </div>

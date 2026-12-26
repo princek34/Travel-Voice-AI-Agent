@@ -210,8 +210,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         </div>
 
         {popupWarning && (
-          <div className="text-xs text-amber-300 bg-amber-950/40 border border-amber-700/50 rounded-lg px-3 py-2">
-            Your browser blocked the print popup. Allow popups for this site or click <strong>HTML Card</strong> to download and print it offline.
+          <div className="text-xs text-amber-300 bg-amber-950/40 border border-amber-700/50 rounded-xl px-3 py-2.5">
+            Print preview is unavailable on this device — your trip card has been downloaded as an offline HTML card instead.
           </div>
         )}
 

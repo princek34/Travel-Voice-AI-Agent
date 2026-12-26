@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Hotel, Plane, Compass, Star, Utensils, ShieldCheck, Info, Shield, ExternalLink } from "lucide-react";
+import { Hotel, Plane, Compass, Star, Utensils, ShieldCheck, Info, Shield } from "lucide-react";
 import { Badge } from "../common/Badge";
 import { DynamicPlaceImage } from "../common/DynamicPlaceImage";
 
@@ -415,44 +415,30 @@ export const DestinationHighlightsWidget: React.FC<DestinationHighlightsWidgetPr
               </div>
             )}
 
-            {/* Filter Pills + Local Dharamshala Map Link */}
-            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2">
-              <div className="grid grid-cols-4 sm:flex sm:items-center gap-1 w-full sm:w-auto">
-                {(
-                  [
-                    { id: "all", label: "All Stays", short: "All" },
-                    { id: "shraddhalu", label: "🙏 Shraddhalu / Cheapest", short: "🙏 Budget" },
-                    { id: "mid", label: "🏨 Comfort", short: "🏨 Comfort" },
-                    { id: "luxury", label: "👑 Luxury", short: "👑 Luxury" },
-                  ] as const
-                ).map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setHotelTierFilter(t.id)}
-                    className={`px-1 sm:px-2.5 py-1 rounded-lg text-[9px] sm:text-[10px] font-semibold border transition-colors text-center truncate ${
-                      hotelTierFilter === t.id
-                        ? "bg-amber-500 text-bg-primary border-amber-400"
-                        : "bg-bg-elevated text-text-secondary border-border-subtle hover:text-text-primary"
-                    }`}
-                  >
-                    <span className="sm:hidden">{t.short}</span>
-                    <span className="hidden sm:inline">{t.label}</span>
-                  </button>
-                ))}
-              </div>
-
-              {(ragData?.stay_overview?.local_shraddhalu_search_url || ragData?.verification_links?.dharamshala) && (
-                <a
-                  href={ragData?.stay_overview?.local_shraddhalu_search_url || ragData?.verification_links?.dharamshala}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-[10px] font-semibold text-emerald-300 hover:underline flex items-center gap-1"
+            {/* Stay Tier Filter Pills */}
+            <div className="grid grid-cols-4 sm:flex sm:items-center gap-1.5 w-full sm:w-auto">
+              {(
+                [
+                  { id: "all", label: "All Stays", short: "All" },
+                  { id: "shraddhalu", label: "Shraddhalu / Budget", short: "Budget" },
+                  { id: "mid", label: "Comfort", short: "Comfort" },
+                  { id: "luxury", label: "Luxury", short: "Luxury" },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setHotelTierFilter(t.id)}
+                  className={`min-h-[34px] px-2 sm:px-3 py-1.5 rounded-lg text-[10px] sm:text-xs font-semibold border transition-colors text-center truncate ${
+                    hotelTierFilter === t.id
+                      ? "bg-amber-500 text-bg-primary border-amber-400"
+                      : "bg-bg-elevated text-text-secondary border-border-subtle hover:text-text-primary"
+                  }`}
                 >
-                  <span>Find Dharamshala & Local Pilgrim Stays</span>
-                  <ExternalLink className="w-2.5 h-2.5" />
-                </a>
-              )}
+                  <span className="sm:hidden">{t.short}</span>
+                  <span className="hidden sm:inline">{t.label}</span>
+                </button>
+              ))}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -497,27 +483,16 @@ export const DestinationHighlightsWidget: React.FC<DestinationHighlightsWidgetPr
                         </p>
                       </div>
 
-                      <div className="mt-3 pt-2 border-t border-border-subtle/50 space-y-1.5">
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <span className="font-mono text-xs font-bold text-accent-coral">
-                              {convertFromUsd(hotel.price_per_night_usd, currency)}
-                            </span>
-                            <span className="text-[10px] text-text-muted"> / night</span>
-                          </div>
-                          <span className="text-[10px] font-mono text-text-muted">
-                            ~{convertFromUsd(hotel.price_per_night_usd * Math.max(1, totalDays), currency)} ({totalDays}n)
+                      <div className="mt-3 pt-2 border-t border-border-subtle/50 flex items-center justify-between">
+                        <div>
+                          <span className="font-mono text-xs font-bold text-accent-coral">
+                            {convertFromUsd(hotel.price_per_night_usd, currency)}
                           </span>
+                          <span className="text-[10px] text-text-muted"> / night</span>
                         </div>
-                        <a
-                          href={`https://www.booking.com/searchresults.html?ss=${encodeURIComponent(`${hotel.name} ${destination}`)}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-[10px] text-accent-cyan hover:underline flex items-center gap-1"
-                        >
-                          <span>Verify live rates on Booking.com</span>
-                          <ExternalLink className="w-2.5 h-2.5" />
-                        </a>
+                        <span className="text-[10px] font-mono text-text-muted">
+                          ~{convertFromUsd(hotel.price_per_night_usd * Math.max(1, totalDays), currency)} ({totalDays}n)
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -573,38 +548,12 @@ export const DestinationHighlightsWidget: React.FC<DestinationHighlightsWidgetPr
         </div>
       )}
 
-      {/* Trust & Verification Footer */}
-      <div className="pt-2 border-t border-border-subtle/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[10px] text-text-muted">
-        <div className="flex items-center gap-1.5">
-          <Info className="w-3 h-3 text-amber-400 shrink-0" />
-          <span>
-            {ragData?.verification_note || "Reference estimates — verify live pricing, opening hours, and availability before booking."}
-          </span>
-        </div>
-        {ragData?.verification_links && (
-          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
-            {ragData.verification_links.hotels && (
-              <a href={ragData.verification_links.hotels} target="_blank" rel="noreferrer" className="text-accent-cyan hover:underline flex items-center gap-0.5">
-                Hotels <ExternalLink className="w-2.5 h-2.5" />
-              </a>
-            )}
-            {ragData.verification_links.flights && (
-              <a href={ragData.verification_links.flights} target="_blank" rel="noreferrer" className="text-accent-cyan hover:underline flex items-center gap-0.5">
-                Flights <ExternalLink className="w-2.5 h-2.5" />
-              </a>
-            )}
-            {ragData.verification_links.maps && (
-              <a href={ragData.verification_links.maps} target="_blank" rel="noreferrer" className="text-accent-cyan hover:underline flex items-center gap-0.5">
-                Maps <ExternalLink className="w-2.5 h-2.5" />
-              </a>
-            )}
-            {ragData.verification_links.info && (
-              <a href={ragData.verification_links.info} target="_blank" rel="noreferrer" className="text-accent-cyan hover:underline flex items-center gap-0.5">
-                Wiki <ExternalLink className="w-2.5 h-2.5" />
-              </a>
-            )}
-          </div>
-        )}
+      {/* Estimate Disclaimer Footer */}
+      <div className="pt-2.5 border-t border-border-subtle/60 flex items-center gap-1.5 text-[11px] text-text-muted">
+        <Info className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+        <span>
+          {ragData?.verification_note || "Reference estimates — verify live pricing, opening hours, and availability before booking."}
+        </span>
       </div>
     </div>
   );

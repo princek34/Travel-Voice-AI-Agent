@@ -115,9 +115,6 @@ export function buildTripCardHtml(itinerary: Itinerary, notes: TripCardNotes | n
       ? itinerary.data_sources.map((s) => `${escapeHtml(s.tool)}: ${escapeHtml(s.source_name)}${s.is_live ? " (Live)" : " (Est.)"}`).join(" • ")
       : "Curated Reference Estimates — verify live prices & bookings before travel";
 
-  const mapsLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(itinerary.destination)}`;
-  const dharamshalaLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`dharamshala pilgrim stay in ${itinerary.destination}`)}`;
-
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -410,10 +407,7 @@ export function buildTripCardHtml(itinerary: Itinerary, notes: TripCardNotes | n
 
     <footer class="footer">
       <div><strong>Sources:</strong> ${sourcesText}</div>
-      <div>
-        <a href="${mapsLink}" target="_blank" rel="noreferrer">Open Maps</a>
-        <a href="${dharamshalaLink}" target="_blank" rel="noreferrer">Local Dharamshalas</a>
-      </div>
+      <div>Generated inside <strong>Voyager AI</strong></div>
     </footer>
   </div>
 </body>
@@ -422,19 +416,49 @@ export function buildTripCardHtml(itinerary: Itinerary, notes: TripCardNotes | n
 
 export function openPrintableTripCardPdf(itinerary: Itinerary, notes: TripCardNotes | null): boolean {
   const html = buildTripCardHtml(itinerary, notes);
-  const win = window.open("", "_blank", "width=980,height=780");
-  if (!win) return false;
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
-  // Wait briefly for images to load before popping print dialog
-  setTimeout(() => {
-    try {
-      win.focus();
-      win.print();
-    } catch {}
-  }, 900);
-  return true;
+  try {
+    // Print using a hidden in-app iframe instead of opening a new browser popup window
+    const existing = document.getElementById("voyager-print-frame");
+    if (existing) existing.remove();
+
+    const iframe = document.createElement("iframe");
+    iframe.id = "voyager-print-frame";
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    iframe.style.opacity = "0";
+    iframe.style.pointerEvents = "none";
+    document.body.appendChild(iframe);
+
+    const frameDoc = iframe.contentDocument || iframe.contentWindow?.document;
+    if (!frameDoc || !iframe.contentWindow) {
+      iframe.remove();
+      downloadTripCardHtml(itinerary, notes);
+      return false;
+    }
+
+    frameDoc.open();
+    frameDoc.write(html);
+    frameDoc.close();
+
+    setTimeout(() => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } catch {
+        downloadTripCardHtml(itinerary, notes);
+      } finally {
+        setTimeout(() => iframe.remove(), 2000);
+      }
+    }, 800);
+    return true;
+  } catch {
+    downloadTripCardHtml(itinerary, notes);
+    return false;
+  }
 }
 
 export function downloadTripCardHtml(itinerary: Itinerary, notes: TripCardNotes | null): void {

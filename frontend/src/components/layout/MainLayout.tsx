@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Header } from "./Header";
 import { Sidebar } from "./Sidebar";
 import { StatusBar } from "./StatusBar";
@@ -16,9 +16,26 @@ import { MessageSquare, Map, Briefcase, User } from "lucide-react";
 export const MainLayout: React.FC = () => {
   useWebSocket();
 
-  const [activeMobileTab, setActiveMobileTab] = useState<"chat" | "itinerary">("chat");
+  const [activeMobileTab, setActiveMobileTab] = useState<"chat" | "itinerary">(() => {
+    if (typeof window !== "undefined") {
+      const tab = new URLSearchParams(window.location.search).get("tab");
+      if (tab === "itinerary" || tab === "plan") return "itinerary";
+    }
+    return "chat";
+  });
   const itinerary = useItineraryStore((state) => state.itinerary);
-  const { isAuthModalOpen, toggleSidebar, setUserProfileModalOpen } = useTripStore();
+  const { isAuthModalOpen, isSidebarOpen, toggleSidebar, setUserProfileModalOpen } = useTripStore();
+
+  useEffect(() => {
+    const onOpenChat = () => setActiveMobileTab("chat");
+    const onOpenPlan = () => setActiveMobileTab("itinerary");
+    window.addEventListener("voyager:open-chat", onOpenChat);
+    window.addEventListener("voyager:open-plan", onOpenPlan);
+    return () => {
+      window.removeEventListener("voyager:open-chat", onOpenChat);
+      window.removeEventListener("voyager:open-plan", onOpenPlan);
+    };
+  }, []);
 
   return (
     <div className="flex h-[100dvh] w-full text-text-primary overflow-hidden bg-[#070b12]">
@@ -95,7 +112,11 @@ export const MainLayout: React.FC = () => {
           <button
             type="button"
             onClick={toggleSidebar}
-            className="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10.5px] font-semibold text-slate-400 hover:text-slate-200 transition-all"
+            className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10.5px] font-semibold transition-all ${
+              isSidebarOpen
+                ? "text-cyan-300 bg-cyan-500/12"
+                : "text-slate-400 hover:text-slate-200"
+            }`}
           >
             <Briefcase className="w-5 h-5" />
             <span>Trips</span>

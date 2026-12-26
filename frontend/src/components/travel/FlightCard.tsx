@@ -1,5 +1,5 @@
 import React from "react";
-import { Plane, ArrowRight, ExternalLink } from "lucide-react";
+import { Plane, ArrowRight } from "lucide-react";
 import { Badge } from "../common/Badge";
 
 interface FlightCardProps {
@@ -74,22 +74,9 @@ export const FlightCard: React.FC<FlightCardProps> = ({
       {/* Price & Action */}
       <div className="flex items-center justify-between mt-3 pt-2 border-t border-border-subtle/50">
         <span className="text-xs text-text-secondary">{cabinClass}</span>
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-sm font-bold text-accent-cyan">
-            {currency} {pricePerPerson.toLocaleString()}
-          </span>
-          {bookingUrl && (
-            <a
-              href={bookingUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="p-1 rounded bg-bg-elevated text-text-muted hover:text-text-primary transition-colors"
-              title="View booking portal"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
-          )}
-        </div>
+        <span className="font-mono text-sm font-bold text-accent-cyan">
+          {currency} {pricePerPerson.toLocaleString()}
+        </span>
       </div>
     </div>
   );

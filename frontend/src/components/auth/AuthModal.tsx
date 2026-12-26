@@ -40,11 +40,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
   const [step, setStep] = useState<"form" | "otp">("form");
 
   // Registration Fields
-  const [fullName, setFullName] = useState("piyush kumar");
-  const [email, setEmail] = useState("princek80071@gmail.com");
-  const [phone, setPhone] = useState("7644820439");
-  const [password, setPassword] = useState("password123");
-  const [homeCity, setHomeCity] = useState("Hajipur");
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [homeCity, setHomeCity] = useState("");
   const [homeCurrency, setHomeCurrency] = useState("INR");
   const [travelStyle, setTravelStyle] = useState("balanced");
   const [avatarUrl, setAvatarUrl] = useState(PRESET_AVATARS[0]);
@@ -125,7 +125,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
       setStep("otp");
       setResendTimer(30);
       setIsResendDisabled(true);
-      setSuccessMsg(`SMS OTP dispatched to +91 ${phone || "7644820439"}.`);
+      setSuccessMsg(`SMS OTP dispatched to ${phone ? `+91 ${phone}` : email}.`);
       setShowSimulatedSmsToast(true);
       setTimeout(() => {
         digitInputRefs.current[0]?.focus();
@@ -185,9 +185,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
       if (res.success) {
         // Save verified profile
         updateUserProfile({
-          name: fullName || res.user?.full_name || "Piyush Kumar",
+          name: fullName || res.user?.full_name || "Traveler",
           email: targetEmail,
-          home_city: homeCity || "Hajipur",
+          home_city: homeCity || res.user?.home_city || "New Delhi",
           home_currency: homeCurrency || "INR",
           avatar_url: avatarUrl,
           loyalty_tier: "Verified Traveler ✨",
@@ -196,7 +196,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
         addMessage({
           id: `auth-${Date.now()}`,
           role: "assistant",
-          content: `🎉 **Welcome, ${fullName || "Piyush Kumar"}!** Mobile number (+91 ${phone || "7644820439"}) verified. Voyager AI is fully unlocked for you!`,
+          content: `🎉 **Welcome, ${fullName || res.user?.full_name || "Traveler"}!** Account verified. Voyager AI is fully unlocked for you!`,
           timestamp: new Date(),
         });
 
@@ -221,7 +221,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
       await ApiService.sendOtp(targetEmail);
       setResendTimer(30);
       setIsResendDisabled(true);
-      setSuccessMsg(`New SMS OTP sent to +91 ${phone || "7644820439"}.`);
+      setSuccessMsg(`New OTP sent to ${phone ? `+91 ${phone}` : targetEmail}.`);
     } catch (err: any) {
       setErrorMsg(err.message || "Failed to resend SMS OTP.");
     } finally {
@@ -253,9 +253,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
 
       if (res.success) {
         updateUserProfile({
-          name: res.user?.full_name || "Piyush Kumar",
+          name: res.user?.full_name || "Traveler",
           email: res.user?.email || loginEmail,
-          home_city: res.user?.home_city || "Hajipur",
+          home_city: res.user?.home_city || "New Delhi",
           avatar_url: res.user?.avatar_url || PRESET_AVATARS[0],
           loyalty_tier: "Verified Traveler ✨",
         });
@@ -263,7 +263,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
         addMessage({
           id: `auth-${Date.now()}`,
           role: "assistant",
-          content: `👋 **Welcome back, ${res.user?.full_name || "Piyush"}!** Your travel passport and tools are active.`,
+          content: `👋 **Welcome back, ${res.user?.full_name || "Traveler"}!** Your travel passport and tools are active.`,
           timestamp: new Date(),
         });
 
@@ -276,7 +276,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     }
   };
 
-  const maskedPhone = phone ? `+91 ${phone.slice(0, 5)}-XX${phone.slice(-3)}` : "+91 76448-XX439";
+  const maskedPhone = phone
+    ? `+91 ${phone.slice(0, 5)}-XX${phone.slice(-3)}`
+    : loginEmail || email || "your contact";
 
   return (
     <div
@@ -399,7 +401,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                     value={digit}
                     onChange={(e) => handleDigitChange(idx, e.target.value)}
                     onKeyDown={(e) => handleKeyDown(idx, e)}
-                    className="w-11 h-13 text-center text-xl font-bold font-mono bg-bg-elevated border-2 border-border-subtle focus:border-accent-cyan rounded-xl text-text-primary focus:outline-none focus:ring-2 focus:ring-accent-cyan/30 transition-all shadow-inner"
+                    className="w-10 sm:w-11 h-12 text-center text-lg sm:text-xl font-bold font-mono bg-bg-elevated border-2 border-border-subtle focus:border-accent-cyan rounded-xl text-text-primary focus:outline-none focus:ring-2 focus:ring-accent-cyan/30 transition-all shadow-inner"
                   />
                 ))}
               </div>
@@ -448,7 +450,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
             {/* Profile Picture Upload Section */}
             <div className="flex flex-col items-center gap-2 pb-1">
               <div className="relative group">
-                <div className="w-18 h-18 sm:w-20 sm:h-20 rounded-full overflow-hidden border-2 border-accent-cyan/80 bg-bg-elevated shadow-lg">
+                <div className="w-[72px] h-[72px] sm:w-20 sm:h-20 rounded-full overflow-hidden border-2 border-accent-cyan/80 bg-bg-elevated shadow-lg">
                   <img
                     src={avatarUrl}
                     alt="Profile Avatar"
@@ -502,7 +504,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                   type="text"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="piyush kumar"
+                  placeholder="Your full name"
                   className="w-full bg-bg-elevated border border-border-subtle focus:border-accent-cyan rounded-xl p-2.5 text-text-primary focus:outline-none"
                   required
                 />
@@ -517,7 +519,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="princek80071@gmail.com"
+                  placeholder="you@example.com"
                   className="w-full bg-bg-elevated border border-border-subtle focus:border-accent-cyan rounded-xl p-2.5 text-text-primary focus:outline-none"
                   required
                 />
@@ -535,7 +537,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                   type="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="7644820439"
+                  placeholder="10-digit mobile number"
                   className="w-full bg-bg-elevated border border-border-subtle focus:border-accent-cyan rounded-xl p-2.5 text-text-primary focus:outline-none font-mono"
                   required
                 />
@@ -628,7 +630,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                 type="text"
                 value={loginEmail}
                 onChange={(e) => setLoginEmail(e.target.value)}
-                placeholder="princek80071@gmail.com or 7644820439"
+                placeholder="you@example.com or mobile number"
                 className="w-full bg-bg-elevated border border-border-subtle focus:border-accent-cyan rounded-xl p-3 text-text-primary focus:outline-none"
                 required
               />

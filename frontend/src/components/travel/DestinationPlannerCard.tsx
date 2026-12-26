@@ -1,7 +1,5 @@
 import React, { useState, useMemo, useEffect } from "react";
-import { Search, MapPin, Sparkles, Navigation, Calendar, DollarSign, Heart, Compass, Check, Utensils, Hotel, Plane, Shield, ArrowRight } from "lucide-react";
-import { useChatStore } from "../../store/chatStore";
-import { wsClient } from "../../services/ws";
+import { Search, MapPin, Sparkles, Navigation, Calendar, DollarSign, Heart, Compass, Utensils, ArrowRight } from "lucide-react";
 import { DynamicPlaceImage } from "../common/DynamicPlaceImage";
 
 interface DestinationItem {
@@ -103,8 +101,6 @@ export const DestinationPlannerCard: React.FC<DestinationPlannerCardProps> = ({ 
     total: number;
     tier: string;
   } | null>(null);
-
-  const { addMessage, conversationId } = useChatStore();
 
   const currentDest = customDestination.trim() || selectedDestination;
 
@@ -233,14 +229,8 @@ export const DestinationPlannerCard: React.FC<DestinationPlannerCardProps> = ({ 
 
     const prompt = `Plan a ${durationDays}-day trip to ${dest} focused on ${vibeDesc.toLowerCase()} with famous temples, holy aartis, ashram/hotel stays, and free langar/annakshetra details for a budget of ${currency} ${budget.toLocaleString()}`;
 
-    addMessage({
-      id: `usr-${Date.now()}`,
-      role: "user",
-      content: prompt,
-      timestamp: new Date(),
-    });
-
-    wsClient.sendTextMessage(prompt, conversationId || undefined);
+    window.dispatchEvent(new CustomEvent("voyager:send-message", { detail: { text: prompt, isVoice: false } }));
+    window.dispatchEvent(new Event("voyager:open-chat"));
 
     if (onPlanCreated) {
       onPlanCreated();

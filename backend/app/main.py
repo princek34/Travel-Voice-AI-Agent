@@ -89,11 +89,14 @@ if (_FRONTEND_DIST / "assets").is_dir():
     app.mount("/assets", StaticFiles(directory=str(_FRONTEND_DIST / "assets")), name="frontend-assets")
 
 
+_NO_CACHE_FILES = {"index.html", "sw.js", "manifest.webmanifest"}
+
+
 @app.get("/", tags=["Root"])
 async def root():
     index_file = _FRONTEND_DIST / "index.html"
     if index_file.is_file():
-        return FileResponse(str(index_file))
+        return FileResponse(str(index_file), headers={"Cache-Control": "no-cache, must-revalidate"})
     return {
         "app": settings.APP_NAME,
         "version": "1.0.0",
@@ -114,10 +117,15 @@ async def serve_spa(full_path: str):
         except ValueError:
             return JSONResponse(status_code=404, content={"detail": "Not found"})
         if full_path and candidate.is_file():
-            return FileResponse(str(candidate))
+            headers = (
+                {"Cache-Control": "no-cache, must-revalidate"}
+                if candidate.name in _NO_CACHE_FILES
+                else None
+            )
+            return FileResponse(str(candidate), headers=headers)
         index_file = _FRONTEND_DIST / "index.html"
         if index_file.is_file():
-            return FileResponse(str(index_file))
+            return FileResponse(str(index_file), headers={"Cache-Control": "no-cache, must-revalidate"})
     return JSONResponse(status_code=404, content={"detail": "Not found"})
 
 

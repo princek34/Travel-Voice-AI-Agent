@@ -222,11 +222,21 @@ export const ChatInput: React.FC = () => {
   handleSendMessageRef.current = handleSendMessage;
   handleMicToggleRef.current = handleMicToggle;
 
-  // Allow tapping the OrbVisualizer in MainLayout to trigger voice input too
+  // Allow tapping the OrbVisualizer or planner quick prompts to trigger voice/chat reliably
   useEffect(() => {
     const onToggleMic = () => handleMicToggleRef.current();
+    const onExternalSend = (event: Event) => {
+      const detail = (event as CustomEvent<{ text?: string; isVoice?: boolean }>).detail;
+      if (detail?.text) {
+        handleSendMessageRef.current(detail.text, Boolean(detail.isVoice));
+      }
+    };
     window.addEventListener("voyager:toggle-mic", onToggleMic);
-    return () => window.removeEventListener("voyager:toggle-mic", onToggleMic);
+    window.addEventListener("voyager:send-message", onExternalSend);
+    return () => {
+      window.removeEventListener("voyager:toggle-mic", onToggleMic);
+      window.removeEventListener("voyager:send-message", onExternalSend);
+    };
   }, []);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {

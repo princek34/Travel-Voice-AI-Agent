@@ -1,6 +1,6 @@
 // Minimal safe Service Worker for Voyager AI installable PWA.
 // Only caches static shell assets — never caches live /api/ or /ws/ traffic.
-const CACHE_NAME = "voyager-ai-shell-v3";
+const CACHE_NAME = "voyager-ai-shell-v4";
 const SHELL_ASSETS = ["/", "/index.html", "/manifest.webmanifest", "/compass.svg", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (event) => {

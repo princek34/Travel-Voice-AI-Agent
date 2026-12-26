@@ -1,7 +1,5 @@
 import React, { useState } from "react";
 import { useItineraryStore } from "../../store/itineraryStore";
-import { useChatStore } from "../../store/chatStore";
-import { wsClient } from "../../services/ws";
 import { DayTabs } from "./DayTabs";
 import { ActivityTimelineCard } from "./ActivityTimelineCard";
 import { CostSummaryWidget } from "./CostSummaryWidget";
@@ -30,18 +28,12 @@ export const ItineraryView: React.FC = () => {
     closeExportModal,
   } = useItineraryStore();
 
-  const { addMessage, conversationId } = useChatStore();
   const [showPlannerModal, setShowPlannerModal] = useState(false);
   const [viewMode, setViewMode] = useState<"roadmap" | "timeline" | "places">("roadmap");
 
   const handlePromptClick = (prompt: string) => {
-    addMessage({
-      id: `usr-${Date.now()}`,
-      role: "user",
-      content: prompt,
-      timestamp: new Date(),
-    });
-    wsClient.sendTextMessage(prompt, conversationId || undefined);
+    window.dispatchEvent(new CustomEvent("voyager:send-message", { detail: { text: prompt, isVoice: false } }));
+    window.dispatchEvent(new Event("voyager:open-chat"));
   };
 
   if (!itinerary || !itinerary.days || itinerary.days.length === 0) {

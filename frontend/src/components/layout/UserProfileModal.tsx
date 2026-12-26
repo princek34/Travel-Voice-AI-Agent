@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { useTripStore } from "../../store/tripStore";
 import {
   X,
@@ -34,6 +34,19 @@ export const UserProfileModal: React.FC = () => {
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!isUserProfileModalOpen) return;
+    setName(userProfile.name);
+    setEmail(userProfile.email);
+    setHomeCity(userProfile.home_city);
+    setHomeCurrency(userProfile.home_currency);
+    setTravelStyle(userProfile.travel_style);
+    setAvatarUrl(
+      userProfile.avatar_url ||
+        "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80"
+    );
+  }, [isUserProfileModalOpen, userProfile]);
 
   if (!isUserProfileModalOpen) return null;
 

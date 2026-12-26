@@ -119,7 +119,7 @@ export const useTripStore = create<TripStoreState>((set, get) => ({
     travel_style: "balanced",
     dietary_restrictions: [],
   },
-  isSidebarOpen: true,
+  isSidebarOpen: typeof window !== "undefined" ? window.innerWidth >= 1024 : false,
   isUserProfileModalOpen: false,
   isAuthModalOpen: false,
   isLoggedIn: true,

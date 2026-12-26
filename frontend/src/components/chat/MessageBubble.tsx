@@ -113,15 +113,13 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
       const linkMatch = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/);
       if (linkMatch) {
         return (
-          <a
+          <span
             key={i}
-            href={linkMatch[2]}
-            target="_blank"
-            rel="noreferrer"
-            className="text-accent-cyan underline hover:text-cyan-300"
+            className="text-accent-cyan font-medium underline decoration-accent-cyan/40 underline-offset-2"
+            title={linkMatch[2]}
           >
             {linkMatch[1]}
-          </a>
+          </span>
         );
       }
       if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
