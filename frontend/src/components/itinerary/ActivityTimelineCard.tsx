@@ -1,6 +1,6 @@
 import React from "react";
 import { Activity } from "../../types/itinerary";
-import { Clock, DollarSign, MapPin, Sun, Utensils, Landmark, Coffee, Compass, ShoppingBag, Sparkles } from "lucide-react";
+import { Clock, DollarSign, MapPin, Sun, Utensils, Landmark, Coffee, Compass, ShoppingBag } from "lucide-react";
 import { DynamicPlaceImage } from "../common/DynamicPlaceImage";
 
 interface ActivityTimelineCardProps {

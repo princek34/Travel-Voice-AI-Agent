@@ -1,9 +1,8 @@
-import React, { useEffect } from "react";
+import React from "react";
 import { useTripStore } from "../../store/tripStore";
 import { useItineraryStore } from "../../store/itineraryStore";
 import { useChatStore } from "../../store/chatStore";
-import { MapPin, Calendar, Compass, Settings, X, Bookmark, Trash2, Plus, User, Sparkles, DollarSign } from "lucide-react";
-import { getDestinationPhotoInfo } from "../../utils/destinationImages";
+import { MapPin, Calendar, Compass, Settings, X, Bookmark, Trash2 } from "lucide-react";
 import { DynamicPlaceImage } from "../common/DynamicPlaceImage";
 
 export const Sidebar: React.FC = () => {
@@ -49,7 +48,7 @@ export const Sidebar: React.FC = () => {
 
   const handleSaveCurrentItinerary = () => {
     if (!itinerary) return;
-    const saved = saveItineraryToHistory(itinerary);
+    saveItineraryToHistory(itinerary);
     addMessage({
       id: `save-${Date.now()}`,
       role: "assistant",

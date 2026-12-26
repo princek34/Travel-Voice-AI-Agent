@@ -243,25 +243,22 @@ export const ChatInput: React.FC = () => {
   };
 
   return (
-    <div className="relative p-2.5 sm:p-3 pb-[max(0.625rem,env(safe-area-inset-bottom))] border-t border-border-subtle bg-bg-surface/90 backdrop-blur-md">
-      {/* Floating Real-time Speech Transcription Bubble */}
+    <div className="relative p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-slate-800/80 bg-[#0b1220]/90 backdrop-blur-xl">
       <LiveTranscriptBubble />
 
-      <div className="flex items-end gap-2 max-w-4xl mx-auto">
-        {/* Interactive Mic / Barge-in Button + compact 1-tap speech language switch */}
-        <div className="flex flex-col items-center gap-0.5 shrink-0">
+      <div className="flex items-end gap-2.5 max-w-4xl mx-auto">
+        <div className="flex flex-col items-center gap-1 shrink-0">
           <MicButton onToggle={handleMicToggle} disabled={busy} />
           <button
             type="button"
             onClick={cycleSpeechLang}
-            className="text-[8px] font-mono font-semibold text-text-muted hover:text-accent-cyan px-1 py-0.5 rounded bg-bg-elevated/80 border border-border-subtle/70 leading-none transition-colors"
+            className="text-[10px] font-mono font-semibold text-slate-300 hover:text-cyan-300 px-1.5 py-0.5 rounded-md bg-slate-800/80 border border-slate-700/80 leading-none transition-colors"
             title="Switch voice language (EN-IN / Hindi / EN-US)"
           >
-            {speechLang === "hi-IN" ? "हिंदी" : speechLang}
+            {speechLang === "hi-IN" ? "हिं" : speechLang}
           </button>
         </div>
 
-        {/* Multi-line Auto-expanding Text Input (ChatGPT / Gemini feel) */}
         <div className="relative flex-1">
           <textarea
             ref={textareaRef}
@@ -272,33 +269,34 @@ export const ChatInput: React.FC = () => {
             disabled={busy || voiceState === "LISTENING"}
             placeholder={
               voiceState === "LISTENING"
-                ? "Listening... (speak clearly into your mic)"
+                ? "Listening… speak clearly into your mic"
                 : voiceState === "SPEAKING"
-                ? "Agent speaking... (tap mic to interrupt)"
-                : "Ask anything, have a long chat, plan or refine a trip... (Shift+Enter for new line)"
+                ? "Speaking… tap mic to interrupt"
+                : "Plan, refine, or ask anything about your trip…"
             }
-            className="w-full resize-none bg-bg-elevated border border-border-subtle focus:border-border-active rounded-xl py-2.5 sm:py-3 pl-3 sm:pl-4 pr-11 sm:pr-12 text-base sm:text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-accent-cyan/40 transition-colors disabled:opacity-60 max-h-36 overflow-y-auto"
+            className="w-full resize-none bg-slate-900/90 border border-slate-700/80 focus:border-cyan-400/70 rounded-2xl py-3 pl-4 pr-12 text-base sm:text-sm text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/20 transition-all disabled:opacity-60 max-h-36 overflow-y-auto shadow-inner"
           />
 
-          {/* Send or Stop Button */}
           {busy ? (
             <button
               type="button"
               onClick={handleStopGeneration}
-              className="absolute right-2 bottom-2 p-2 text-red-400 hover:text-red-300 bg-red-950/40 rounded-lg transition-colors"
+              className="absolute right-2 bottom-2 w-8 h-8 flex items-center justify-center text-rose-300 hover:text-rose-200 bg-rose-500/20 border border-rose-500/40 rounded-xl transition-colors"
               title="Stop response"
+              aria-label="Stop response"
             >
-              <Square className="w-4 h-4 fill-current" />
+              <Square className="w-3.5 h-3.5 fill-current" />
             </button>
           ) : (
             <button
               type="button"
               onClick={() => handleSendMessage(inputText, false)}
               disabled={!inputText.trim()}
-              className="absolute right-2 bottom-2 p-2 text-text-muted hover:text-accent-cyan disabled:opacity-40 disabled:hover:text-text-muted transition-colors rounded-lg"
+              className="absolute right-2 bottom-2 w-8 h-8 flex items-center justify-center bg-gradient-to-tr from-teal-500 to-cyan-400 text-slate-950 disabled:bg-slate-800 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 rounded-xl transition-all hover:brightness-110"
               title="Send Message (Enter)"
+              aria-label="Send Message"
             >
-              <Send className="w-4 h-4" />
+              <Send className="w-3.5 h-3.5" />
             </button>
           )}
         </div>

@@ -165,10 +165,10 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
         )}
 
         <div
-          className={`rounded-2xl px-3 py-2.5 sm:px-4 sm:py-3 text-sm shadow-sm max-w-full break-words [overflow-wrap:anywhere] ${
+          className={`rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 text-sm shadow-sm max-w-full break-words [overflow-wrap:anywhere] ${
             isUser
-              ? "bg-accent-teal text-text-primary rounded-tr-xs"
-              : "bg-bg-surface border border-border-subtle text-text-secondary rounded-tl-xs"
+              ? "bg-gradient-to-tr from-teal-600 to-cyan-600 text-white rounded-tr-sm shadow-[0_6px_18px_-6px_rgba(6,182,212,0.45)]"
+              : "bg-slate-900/80 border border-slate-800 text-slate-200 rounded-tl-sm"
           }`}
         >
           {renderFormattedContent(message.content)}

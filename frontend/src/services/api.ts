@@ -20,7 +20,7 @@ const getApiBase = (): string => {
   return "/api/v1";
 };
 
-const API_BASE = getApiBase();
+export const API_BASE = getApiBase();
 
 // Local simulated OTP storage for offline / robust fallback
 const LOCAL_USERS_KEY = "voyager_registered_users_db";

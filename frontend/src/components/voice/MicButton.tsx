@@ -1,5 +1,5 @@
 import React from "react";
-import { Mic, Square, Loader2, Volume2, AlertCircle } from "lucide-react";
+import { Mic, Square, Loader2, AlertCircle } from "lucide-react";
 import { useVoiceStore } from "../../store/voiceStore";
 
 interface MicButtonProps {
@@ -20,6 +20,15 @@ export const MicButton: React.FC<MicButtonProps> = ({ onToggle, disabled }) => {
       type="button"
       onClick={onToggle}
       disabled={disabled}
+      aria-label={
+        isSpeaking
+          ? "Interrupt speech"
+          : isListening
+          ? "Stop recording and send"
+          : isError
+          ? "Retry voice input"
+          : "Start voice input"
+      }
       title={
         isSpeaking
           ? "Click to interrupt speech (Barge-in)"
@@ -29,24 +38,22 @@ export const MicButton: React.FC<MicButtonProps> = ({ onToggle, disabled }) => {
           ? "Voice error — tap to retry"
           : "Tap to speak"
       }
-      className={`relative p-3 sm:p-3.5 rounded-full transition-all duration-200 focus:outline-none focus:ring-2 active:scale-95 disabled:opacity-50 shrink-0 ${
+      className={`relative w-11 h-11 rounded-2xl flex items-center justify-center transition-all duration-200 active:scale-95 disabled:opacity-50 shrink-0 border ${
         isListening
-          ? "bg-accent-cyan text-bg-primary shadow-lg shadow-cyan-500/50 ring-2 ring-cyan-400"
+          ? "bg-gradient-to-tr from-cyan-500 to-teal-400 text-slate-950 border-cyan-300 shadow-[0_0_24px_rgba(6,182,212,0.5)]"
           : isSpeaking
-          ? "bg-accent-coral text-text-primary shadow-lg shadow-coral-500/40 ring-2 ring-accent-coral animate-pulse"
+          ? "bg-gradient-to-tr from-emerald-500 to-teal-400 text-slate-950 border-emerald-300 shadow-[0_0_24px_rgba(16,185,129,0.45)] animate-pulse"
           : isProcessing
-          ? "bg-accent-gold/20 text-accent-gold border border-accent-gold/50"
+          ? "bg-amber-500/15 text-amber-300 border-amber-400/50"
           : isError
-          ? "bg-red-950/60 text-red-400 border border-red-500/60 ring-1 ring-red-500/40"
-          : "bg-bg-elevated text-text-primary hover:bg-accent-teal/20 hover:text-accent-teal border border-border-subtle hover:border-accent-teal/50"
+          ? "bg-rose-500/15 text-rose-300 border-rose-500/50"
+          : "bg-slate-800/90 text-slate-200 border-slate-700/80 hover:border-cyan-400/60 hover:text-cyan-300 hover:bg-slate-800"
       }`}
     >
       {isProcessing ? (
         <Loader2 className="w-5 h-5 animate-spin" />
-      ) : isSpeaking ? (
-        <Square className="w-5 h-5 fill-current" />
-      ) : isListening ? (
-        <Volume2 className="w-5 h-5 animate-pulse" />
+      ) : isSpeaking || isListening ? (
+        <Square className="w-4 h-4 fill-current" />
       ) : isError ? (
         <AlertCircle className="w-5 h-5" />
       ) : (
